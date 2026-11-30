@@ -44,8 +44,10 @@
   },
   "model": "opus",
   "skillOverrides": {
+    "gmail-reply-draft": "off",
     "gws-sheets": "off",
     "gws-slides": "off",
+    "gwscli": "off",
     "vercel-react-best-practices": "off",
     "web-design-guidelines": "off"
   },

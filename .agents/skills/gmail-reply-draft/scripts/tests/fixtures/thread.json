@@ -1,0 +1,51 @@
+{
+  "id": "18c0000000000001",
+  "messageCount": 3,
+  "messages": [
+    {
+      "id": "18c0000000000001",
+      "threadId": "18c0000000000001",
+      "labelIds": ["SENT"],
+      "internalDate": "1795000000000",
+      "subject": "Discovery Readout Options",
+      "sender": "sam@example.com",
+      "toRecipients": ["ana@client.example"],
+      "ccRecipients": ["lee@example.com"],
+      "addressDisplayNames": [
+        { "displayName": "Sam Sender", "emailAddress": "sam@example.com" },
+        { "displayName": "Ana Client", "emailAddress": "ana@client.example" },
+        { "displayName": "Lee Lead", "emailAddress": "lee@example.com" }
+      ]
+    },
+    {
+      "id": "18c0000000000002",
+      "threadId": "18c0000000000001",
+      "labelIds": ["INBOX"],
+      "internalDate": "1795000100000",
+      "subject": "RE: Discovery Readout Options",
+      "sender": "ana@client.example",
+      "toRecipients": ["sam@example.com", "lohith@example.com"],
+      "ccRecipients": [
+        "lee@example.com",
+        "bob@client.example",
+        "Ana@client.example"
+      ],
+      "addressDisplayNames": [
+        { "displayName": "Ana Client", "emailAddress": "ana@client.example" },
+        { "displayName": "Sam Sender", "emailAddress": "sam@example.com" },
+        { "displayName": "Lohith Peer", "emailAddress": "lohith@example.com" },
+        { "displayName": "Lee Lead", "emailAddress": "lee@example.com" }
+      ]
+    },
+    {
+      "id": "18c0000000000003",
+      "threadId": "18c0000000000001",
+      "labelIds": ["DRAFT"],
+      "internalDate": "1795000200000",
+      "subject": "Re: Discovery Readout Options",
+      "sender": "sam@example.com",
+      "toRecipients": ["someone-else@example.com"],
+      "ccRecipients": []
+    }
+  ]
+}

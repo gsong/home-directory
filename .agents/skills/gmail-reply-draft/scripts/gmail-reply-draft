@@ -1,0 +1,178 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Create a reply-all Gmail draft in a thread, through gwscli.
+
+Usage: gmail-reply-draft <threadId> <body-file> [--gwscli <command>] [--me <address>]
+
+Replies to the thread's last message that is not a draft. Prints the draft id
+and each recipient's name and address, To first, then Cc, so the caller can read them back.
+"""
+
+import argparse
+import base64
+import json
+import re
+import shlex
+import subprocess
+import sys
+from email import message_from_bytes
+from email.utils import getaddresses
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    cli = shlex.split(args.gwscli)
+    body = read_body(args.body_file)
+
+    thread = run_json(cli, "gmail", "get_thread", f"--threadId={args.thread_id}", "--messageFormat=METADATA_ONLY")
+    parent = last_sent_message(thread)
+    reply_to = fetch_reply_to(cli, parent["id"])
+    my_address = args.me or find_my_address(cli, thread)
+
+    reply = build_reply(thread, my_address, reply_to)
+    draft_args = [f"--replyToMessageId={parent['id']}", f"--subject={reply['subject']}", f"--body={body}"]
+    draft_args += [f"--to={addr}" for _, addr in reply["to"]]
+    draft_args += [f"--cc={addr}" for _, addr in reply["cc"]]
+    draft = run_json(cli, "gmail", "create_draft", *draft_args)
+
+    print(f"Draft: {draft['id']}")
+    for line in recipient_lines(reply):
+        print(line)
+
+
+def build_reply(thread, my_address, reply_to=None):
+    """Work out the reply-all recipients for a thread, as Gmail's Reply all does.
+
+    Replies to the last message without the DRAFT label. To is that message's
+    Reply-To, or its sender. Cc is its To and Cc. The sender's own address and
+    duplicates are dropped. When the last message is the sender's own, To is
+    its To instead, so the reply goes to the same people.
+    """
+    parent = last_sent_message(thread)
+    names = display_names(parent)
+    me = my_address.lower()
+
+    sender = reply_to or with_names([parent.get("sender", "")], names)
+    to_field = with_names(parent.get("toRecipients", []), names)
+    cc_field = with_names(parent.get("ccRecipients", []), names)
+    if parent.get("sender", "").lower() == me:
+        to_candidates, cc_candidates = to_field, cc_field
+    else:
+        to_candidates, cc_candidates = sender, to_field + cc_field
+
+    seen = {me}
+    to = take_new(to_candidates, seen)
+    cc = take_new(cc_candidates, seen)
+    if not to:
+        to, cc = cc[:1], cc[1:]
+
+    return {"to": to, "cc": cc, "subject": reply_subject(parent.get("subject", ""))}
+
+
+def recipient_lines(reply):
+    lines = [f"To: {display(r)}" for r in reply["to"]]
+    lines += [f"Cc: {display(r)}" for r in reply["cc"]]
+    return lines
+
+
+# Implementation details
+
+
+def parse_args(argv):
+    parser = argparse.ArgumentParser(description="Create a reply-all Gmail draft in a thread.")
+    parser.add_argument("thread_id")
+    parser.add_argument("body_file", help="Plain-text body; '-' reads stdin")
+    parser.add_argument("--gwscli", default="gwscli", help="gwscli command to run, e.g. gwscli-personal (default: gwscli)")
+    parser.add_argument("--me", help="Your own address; found from the thread or `auth status` when left out")
+    return parser.parse_args(argv)
+
+
+def read_body(path):
+    if path == "-":
+        return sys.stdin.read()
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def run(cli, *args):
+    return subprocess.run([*cli, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+
+def run_json(cli, *args):
+    result = run(cli, *args)
+    if result.returncode != 0:
+        sys.exit(f"{' '.join(cli)} {' '.join(args[:2])} failed:\n{result.stderr}{result.stdout}")
+    return json.loads(result.stdout)
+
+
+def fetch_reply_to(cli, message_id):
+    """Read the parent's Reply-To header from its raw MIME.
+
+    gwscli's structured output has no Reply-To field, so this asks for the RAW
+    format. Returns None when the header is absent or gwscli refuses RAW.
+    """
+    result = run(cli, "gmail", "get_message", f"--messageId={message_id}", "--messageFormat=RAW")
+    if result.returncode != 0:
+        return None
+    try:
+        raw = json.loads(result.stdout).get("raw", "")
+        headers = message_from_bytes(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+    except (ValueError, TypeError):
+        return None
+    found = [(n, a) for n, a in getaddresses([headers.get("Reply-To", "")]) if a]
+    return found or None
+
+
+def find_my_address(cli, thread):
+    """Prefer the sender of a message you sent in this thread; else the signed-in account."""
+    for message in thread.get("messages", []):
+        if "SENT" in message.get("labelIds", []) and message.get("sender"):
+            return message["sender"]
+    status = run(cli, "auth", "status")
+    match = re.search(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", status.stdout + status.stderr)
+    if not match:
+        sys.exit("Could not tell your own address; pass --me <address>.")
+    return match.group(0)
+
+
+def last_sent_message(thread):
+    messages = [m for m in thread.get("messages", []) if "DRAFT" not in m.get("labelIds", [])]
+    if not messages:
+        sys.exit("The thread has no message to reply to (only drafts).")
+    return max(messages, key=lambda m: int(m.get("internalDate", 0)))
+
+
+def display_names(message):
+    return {e["emailAddress"].lower(): e.get("displayName", "") for e in message.get("addressDisplayNames", [])}
+
+
+def with_names(addresses, names):
+    return [(names.get(a.lower(), ""), a) for a in addresses if a]
+
+
+def take_new(candidates, seen):
+    kept = []
+    for name, addr in candidates:
+        key = addr.lower()
+        if key not in seen:
+            seen.add(key)
+            kept.append((name, addr))
+    return kept
+
+
+def reply_subject(subject):
+    return subject if subject[:3].lower() == "re:" else f"Re: {subject}"
+
+
+def display(recipient):
+    """Show the name and the address, so a spoofed name can't hide where mail goes."""
+    name, addr = recipient
+    name = " ".join(name.split())
+    return f"{name} <{addr}>" if name else addr
+
+
+if __name__ == "__main__":
+    main()
