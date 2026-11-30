@@ -134,6 +134,12 @@
         "repo": "gsong/claude-marketplace"
       },
       "autoUpdate": true
+    },
+    "gsong-private": {
+      "source": {
+        "source": "github",
+        "repo": "gsong/claude-marketplace-private"
+      }
     }
   },
   "outputStyle": "Plain Technical",
