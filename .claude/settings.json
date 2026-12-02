@@ -68,21 +68,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cc-notify.mjs"
-          },
-          {
-            "type": "command",
             "command": "$HOME/.claude/hooks/ask-via-tool.sh"
-          }
-        ]
-      }
-    ],
-    "Notification": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "cc-notify.mjs"
           }
         ]
       }
@@ -94,6 +80,17 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/format.sh"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh -c 'rex __internal session-start --agent claude --feature-session-naming=false 2>/dev/null || true'",
+            "timeout": 5
           }
         ]
       }
@@ -134,12 +131,6 @@
         "repo": "gsong/claude-marketplace"
       },
       "autoUpdate": true
-    },
-    "gsong-private": {
-      "source": {
-        "source": "github",
-        "repo": "gsong/claude-marketplace-private"
-      }
     }
   },
   "outputStyle": "Plain Technical",
