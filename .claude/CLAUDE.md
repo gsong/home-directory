@@ -15,7 +15,7 @@
 
 ## Shell and tools
 
-- Text search in Bash: `rg` (ripgrep). It recurses by default, and its `-r` means replace. Searching files: pass a path, such as `.`, since with no path and no terminal it reads stdin and hangs. Filtering a pipe (`cmd | rg pat`): pass no path, since a path makes it ignore the pipe and search the disk.
+- Text search in Bash: `rg` (ripgrep). It recurses by default, its `-r` means replace, and its `-h` prints help (use `--no-filename`). Searching files: pass a path, such as `.`, since with no path and no terminal it reads stdin and hangs. Filtering a pipe (`cmd | rg pat`): pass no path, since a path makes it ignore the pipe and search the disk.
 - Package manager: the one the lockfile names; `pnpm` when there is no lockfile.
 - File removal: `rm -f`, so no confirmation prompt stalls the command.
 - Dependent commands: chain with `&&`, so a cleanup step (deleting a branch, a file, a resource) runs only after the step it depends on succeeds.
