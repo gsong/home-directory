@@ -40,6 +40,12 @@ Shell (bash), git, tmux, and editor configs.
    anything you didn't mean to keep.
 5. Start a new shell (so `.bashrc.d` sets `HOMEBREW_BUNDLE_FILE`), then run
    `bin/brew-install`.
+
+   Remote machine (a lid-closed Mac you reach over the network): first run
+   `mkdir -p ~/.config && echo remote > ~/.config/machine-role`, then start
+   the new shell. Homebrew then installs `.Brewfile.remote`, and
+   `bin/brew-install` skips the desktop-only steps (`brew cu` and
+   `qlmanage -r`). Without the file, the machine uses `.Brewfile`.
 6. Switch to Homebrew's bash. The Brewfile installs it, but macOS only accepts a
    login shell listed in `/etc/shells`:
 
@@ -73,6 +79,6 @@ Shell (bash), git, tmux, and editor configs.
 
 Call it rather than `node --test`. Bare `node --test` skips dot directories
 when it looks for tests, so it silently misses every test under `.claude` and
-still reports a green suite. The runner names those paths.
+`.bashrc.d` and still reports a green suite. The runner names those paths.
 
 Inspired by <https://knowler.dev/blog/maintaining-dotfiles>.

@@ -4,8 +4,9 @@
 # test script, run with `bun` because `bun test` cannot auto-install packages.
 #
 # The globs are spelled out because node --test skips dot directories when it
-# discovers tests on its own, which hides everything under .claude. They are
-# quoted so node expands them, not the shell, which skips dotfiles too.
+# discovers tests on its own, which hides everything under .claude and
+# .bashrc.d. They are quoted so node expands them, not the shell, which skips
+# dotfiles too.
 set -euo pipefail
 
 # Resolve through the ~/bin symlink stow creates, so the repo is found no
@@ -13,5 +14,5 @@ set -euo pipefail
 repo=$(cd -P "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 cd "$repo"
 
-node --test "$@" '.claude/**/*.test.mjs' 'bin/**/*.test.mjs'
+node --test "$@" '.claude/**/*.test.mjs' '.bashrc.d/**/*.test.mjs' 'bin/**/*.test.mjs'
 exec bun bin/clean-url.test/clean-url.test.ts
