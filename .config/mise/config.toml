@@ -51,12 +51,16 @@ zizmor = "latest"
 # (de7eb9e6001d) exists, published 2024-07-03, and it was already installed
 # under beta.12 — so this is not new exposure. Scoped to the exact version.
 "npm:@auth0/auth0-mcp-server" = { version = "0.1.0-beta.19", trust_policy_excludes = ["jose@4.15.9"] }
-"npm:@gsong/ccmcp" = "latest"
+# allow_low_downloads: mise 2026.12.3 refuses npm packages under 1,000 weekly
+# downloads. ccmcp is my own package (192/week on 2026-12-04).
+"npm:@gsong/ccmcp" = { version = "latest", allow_low_downloads = true }
 "npm:@mermaid-js/mermaid-cli" = "latest"
 "npm:@netlify/mcp" = "latest"
 "npm:ccstatusline" = "latest"
 "npm:ccusage" = "latest"
-"npm:tldr" = "latest"
+# allow_low_downloads: tldr-pages' official Node client, 816 weekly downloads
+# on 2026-12-04, under mise's 1,000 threshold.
+"npm:tldr" = { version = "latest", allow_low_downloads = true }
 # Pinned to Python 3.14: magika needs onnxruntime, which has no cp315 wheel
 # yet (1.31.1, checked 2026-11-05). Unpinned, uv falls back to markitdown 0.1.0a1.
 "pipx:markitdown" = { version = "latest", extras = "all", uvx_args = "--prerelease=allow --python 3.14" }
