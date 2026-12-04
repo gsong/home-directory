@@ -46,6 +46,11 @@ Shell (bash), git, tmux, and editor configs.
    the new shell. Homebrew then installs `.Brewfile.remote`, and
    `bin/brew-install` skips the desktop-only steps (`brew cu` and
    `qlmanage -r`). Without the file, the machine uses `.Brewfile`.
+
+   On a remote machine, new shells also export `OP_SERVICE_ACCOUNT_TOKEN`
+   from the login keychain, so `op` works without the 1Password app. Store
+   the service-account token once with
+   `security add-generic-password -s op-service-account -a "$USER" -w`.
 6. Switch to Homebrew's bash. The Brewfile installs it, but macOS only accepts a
    login shell listed in `/etc/shells`:
 
