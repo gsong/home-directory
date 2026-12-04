@@ -115,7 +115,8 @@
     "security-guidance@claude-plugins-official": true,
     "mattpocock-skills@claude-plugins-official": true,
     "writing@gsong-marketplace": true,
-    "browser@gsong-marketplace": true
+    "browser@gsong-marketplace": true,
+    "sps-school-progress@sps-school-progress": true
   },
   "extraKnownMarketplaces": {
     "openai-codex": {
