@@ -10,8 +10,13 @@ brew bundle cleanup --force
 brew bundle --no-upgrade
 brew cleanup --prune=30
 brew upgrade
-brew cu --force --yes --no-brew-update
-/usr/bin/qlmanage -r
+# A remote machine has no desktop: it installs few GUI casks for `brew cu` to
+# upgrade, and nobody browses files there to need a Quick Look reset.
+machine_role=$(cat "${HOME}/.config/machine-role" 2>/dev/null || echo workstation)
+if [[ $machine_role != remote ]]; then
+	brew cu --force --yes --no-brew-update
+	qlmanage -r
+fi
 # Only restart Ollama if it's actually installed. Bare `brew services restart`
 # on a missing formula exits non-zero, and `set -e` would kill the run here,
 # after every other step already succeeded.

@@ -1,0 +1,50 @@
+# Brewfile for a remote dev machine: a lid-closed Mac reached over the
+# network, picked when ~/.config/machine-role says `remote`. It holds the dev
+# core only. Runtimes and many CLIs (node, python, pnpm, uv, aws-cli, direnv,
+# zoxide, shellcheck, pandoc) come from .config/mise, so they are not here.
+# Add a GUI cask only when a session on the remote machine needs it.
+
+# Core Utilities
+brew "bash"                    # Modern Bash shell
+brew "gnu-sed"                 # GNU sed (gsed)
+brew "openssl"                 # Cryptography and SSL/TLS toolkit
+brew "rsync"                   # Fast file copying tool
+
+# Development Tools
+brew "gh"                      # GitHub CLI (.gitconfig calls /opt/homebrew/bin/gh)
+brew "git"                     # Distributed version control
+brew "git-delta"               # .gitconfig's pager
+brew "git-filter-repo"         # Fast, flexible tool for rewriting git history
+brew "git-lfs"                 # Git Large File Storage
+brew "jq"                      # The repo's strip-local-settings git filter runs it
+brew "libyaml"                 # YAML parser (for Ruby)
+cask "session-manager-plugin"  # AWS SSM sessions (aws ssm start-session)
+
+# Shell & Terminal Enhancements
+brew "bash-completion@2"       # Bash completion scripts
+brew "eza"                     # The l and ll aliases
+brew "fd"                      # Modern find replacement
+brew "fzf"                     # Command-line fuzzy finder
+brew "mise"                    # Polyglot runtime version manager
+brew "reattach-to-user-namespace" # .tmux.conf calls it
+brew "ripgrep"                 # Modern grep replacement
+brew "starship"                # Cross-shell prompt
+brew "stow"                    # Symlink farm manager
+brew "tmux"                    # Terminal multiplexer
+
+# Editor Tools
+brew "luarocks"                # Lua package manager (for Neovim)
+brew "neovim"                  # Hyperextensible Vim-based text editor
+
+# Documents
+brew "poppler"                 # pdftotext and pdftoppm, for Claude reading PDFs
+
+# GUI Applications
+cask "1password", greedy: true # Fallback when the service account can't help
+cask "1password-cli", greedy: true
+cask "betterdisplay", greedy: true # Virtual screen for Screen Sharing with the lid closed
+cask "docker-desktop", greedy: true
+cask "google-chrome"           # For agent-browser
+
+# Fonts
+cask "font-sauce-code-pro-nerd-font"
