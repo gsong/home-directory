@@ -67,6 +67,17 @@ re	\b(just wanted to|quick question|circle back|touch base|reach out)\b	filler o
 - Don't link adjacent sentences with the same connective. "..., so one slip
   can make her answer wrong. So most of our time goes to basics." reads
   clumsy. Change one connective ("and", "That's why") or restructure.
+- Ask only for what we need. Cut a precautionary request, hold, deadline or
+  question that no real need drives, and leave the reader's own choices to
+  them. "Please hold off on other record changes until Friday" went to a
+  reader with no changes planned, and was cut. So were questions to John
+  whose answers changed nothing on our side.
+- Write so a reader new to the topic gets it on one read ("eli5"). Say what
+  happens and what it means for them in plain words, then stop. Drop the
+  internal names, mechanisms and cross-references that only the writer
+  needs. A note that a Sherpa share link opens a copy, so the asset still
+  points at the first project, plus a storage note about another pitch, was
+  too much, and George asked for it in simple words. Short beats complete.
 
 ## Notes on the rules
 
