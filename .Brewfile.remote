@@ -48,7 +48,9 @@ cask "1password-cli", greedy: true
 cask "betterdisplay", greedy: true # Virtual screen for Screen Sharing with the lid closed
 cask "docker-desktop", greedy: true
 cask "google-chrome"           # For agent-browser
-cask "virtualbox"              # Runs the Home Assistant OS VM
+
+# Home Assistant host: only grey runs the Home Assistant OS VM (README step 9).
+cask "virtualbox" if `scutil --get LocalHostName`.strip == "grey"
 
 # Fonts
 cask "font-sauce-code-pro-nerd-font"
