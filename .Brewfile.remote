@@ -40,7 +40,7 @@ brew "neovim"                  # Hyperextensible Vim-based text editor
 brew "tailscale"               # tailscaled as a LaunchDaemon, so SSH works before login
 
 # Documents
-brew "poppler"                # pdftotext and pdftoppm, for Claude reading PDFs
+brew "poppler"                 # pdftotext and pdftoppm, for Claude reading PDFs
 
 # GUI Applications
 cask "1password", greedy: true # Fallback when the service account can't help
