@@ -94,6 +94,7 @@ cask "ghostty", greedy: true   # GPU-accelerated terminal
 cask "linear"                  # Linear.app
 cask "ngrok"                   # Secure tunnels to localhost
 cask "sourcetree", greedy: true # Git GUI
+cask "tailscale-app"           # Standalone Tailscale app; reaches grey over the tailnet
 
 # File & System Management
 cask "carbon-copy-cloner", greedy: true # Backup solution
