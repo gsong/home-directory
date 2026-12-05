@@ -48,6 +48,7 @@ cask "1password-cli", greedy: true
 cask "betterdisplay", greedy: true # Virtual screen for Screen Sharing with the lid closed
 cask "docker-desktop", greedy: true
 cask "google-chrome"           # For agent-browser
+cask "virtualbox"              # Runs the Home Assistant OS VM
 
 # Fonts
 cask "font-sauce-code-pro-nerd-font"
