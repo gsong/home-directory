@@ -25,8 +25,12 @@ Shell (bash), git, tmux, and editor configs.
 
    ```bash
    git config filter.strip-local-settings.clean "jq --indent 2 'del(.autoMode, .modelSettings)'"
+   git config filter.strip-local-settings.smudge cat
    git config filter.strip-local-settings.required true
    ```
+
+   Keep the `smudge` line: with `required` set and no `smudge`, `git checkout`
+   of `.claude/settings.json` fails and deletes the file.
 
    `autoMode` in `.claude/settings.json` describes the environments you work
    in, and this repo is public. Claude Code rewrites `modelSettings` whenever
