@@ -42,3 +42,5 @@ ai-swap
 # karabiner: the app rewrites karabiner.json by rename, which destroys a
 # file symlink. ~/.config/karabiner is a hand-made directory symlink instead.
 ^/\.config/karabiner
+^/bin/home-assistant-vm                               # only grey runs Home Assistant; README step 9 links it
+^/Library/LaunchAgents/local\.home-assistant-vm\.plist

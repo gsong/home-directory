@@ -1,0 +1,97 @@
+#!/bin/bash
+# Keep the Home Assistant VM running while this user is logged in.
+# Driven by local.home-assistant-vm.plist: launchd runs it at login. With
+# FileVault on, unlocking the Mac after a boot logs this user in, so login is
+# effectively boot. At logout or shutdown launchd sends TERM, and the script
+# asks Home Assistant to shut its host down, so Home Assistant OS powers off
+# cleanly instead of losing its database mid-write. The VM ignores its virtual
+# power button, which is kept only as a fallback.
+# The API token lives in the login keychain, item "home-assistant-vm":
+#   security add-generic-password -U -a "$USER" -s home-assistant-vm -w
+# On a machine without the VM, it exits at once and does nothing.
+set -uo pipefail
+
+VM="Home Assistant"
+VBOX=/usr/local/bin/VBoxManage
+SHUTDOWN_WAIT_SECONDS=80 # Stays under the plist's ExitTimeOut of 90.
+HA_URL=http://192.168.7.40 # Port 80, not 8123.
+TOKEN_KEYCHAIN_SERVICE=home-assistant-vm
+
+main() {
+	vm_exists || exit 0
+	# Read the token now: at logout the keychain may already be locked.
+	token=$(read_token)
+	trap stop_vm TERM INT HUP
+	start_vm
+	# Stay alive so launchd has a process to send TERM to.
+	while :; do
+		sleep 60 &
+		wait $!
+	done
+}
+
+vm_exists() {
+	[[ -x $VBOX ]] && "$VBOX" showvminfo "$VM" >/dev/null 2>&1
+}
+
+vm_state() {
+	"$VBOX" showvminfo "$VM" --machinereadable | sed -n 's/^VMState="\(.*\)"$/\1/p'
+}
+
+start_vm() {
+	[[ $(vm_state) == running ]] || "$VBOX" startvm "$VM" --type headless
+}
+
+stop_vm() {
+	# One deadline for both attempts; the last 10 seconds go to the fallback.
+	local deadline=$((SECONDS + SHUTDOWN_WAIT_SECONDS))
+	if [[ $(vm_state) == running ]]; then
+		if request_ha_shutdown; then
+			wait_for_poweroff $((deadline - 10))
+		fi
+		if [[ $(vm_state) == running ]]; then
+			log "falling back to the ACPI power button"
+			"$VBOX" controlvm "$VM" acpipowerbutton
+			wait_for_poweroff "$deadline"
+		fi
+		log "VM state after stop: $(vm_state)"
+	fi
+	exit 0
+}
+
+read_token() {
+	security find-generic-password -s "$TOKEN_KEYCHAIN_SERVICE" -w 2>/dev/null
+}
+
+# Succeeds when HA accepted the request. HA may drop the connection while it
+# shuts down, so a timeout counts as accepted too.
+request_ha_shutdown() {
+	[[ -n ${token:-} ]] || token=$(read_token)
+	if [[ -z $token ]]; then
+		log "no token in keychain item $TOKEN_KEYCHAIN_SERVICE"
+		return 1
+	fi
+	local status
+	# The header comes from stdin, so the token stays out of the process list.
+	status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 \
+		-X POST -H @- "$HA_URL/api/services/hassio/host_shutdown" \
+		<<<"Authorization: Bearer $token")
+	local rc=$?
+	log "host_shutdown: curl exit $rc, HTTP $status"
+	[[ $rc == 28 || $status == 2* || $status == 502 || $status == 504 ]]
+}
+
+# Waits until the VM leaves "running" or $SECONDS reaches the given deadline.
+wait_for_poweroff() {
+	while ((SECONDS < $1)); do
+		[[ $(vm_state) == running ]] || return 0
+		sleep 1
+	done
+	return 1
+}
+
+log() {
+	echo "$(date '+%F %T') home-assistant-vm: $*" >&2
+}
+
+main "$@"

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>local.home-assistant-vm</string>
+
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/george/bin/home-assistant-vm</string>
+	</array>
+
+	<!-- Fires at login. With FileVault on, unlocking after a boot is a login. -->
+	<key>RunAtLoad</key>
+	<true/>
+
+	<!-- Time the script gets after TERM to shut the VM down cleanly, before
+	     launchd sends KILL. The default of 20 seconds is too short for
+	     Home Assistant OS. -->
+	<key>ExitTimeOut</key>
+	<integer>90</integer>
+
+	<!-- VirtualBox's own service and the VM process can land in this job's
+	     process group. Without this, launchd would kill them whenever the
+	     script exits, such as on a machine without the VM. -->
+	<key>AbandonProcessGroup</key>
+	<true/>
+
+	<!-- Not Background: the VM inherits this job's scheduling class, and
+	     Background would throttle Home Assistant's CPU and disk. -->
+	<key>ProcessType</key>
+	<string>Standard</string>
+
+	<key>StandardErrorPath</key>
+	<string>/tmp/local.home-assistant-vm.log</string>
+</dict>
+</plist>

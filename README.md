@@ -80,6 +80,29 @@ Shell (bash), git, tmux, and editor configs.
    rewrites `karabiner.json` by renaming a temp file over it. That replaces a
    file symlink with a real file and strands the repo copy without saying so.
    Linking the directory keeps the rename inside the repo.
+9. On grey only, the Home Assistant host: link the VM's autostart by hand, then
+   load it:
+
+   ```bash
+   ln -s ../.home-directory/bin/home-assistant-vm ~/bin/home-assistant-vm
+   ln -s ../../.home-directory/Library/LaunchAgents/local.home-assistant-vm.plist ~/Library/LaunchAgents/local.home-assistant-vm.plist
+   launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.home-assistant-vm.plist
+   ```
+
+   `.stow-local-ignore` skips both files, so other machines never get them.
+   `.Brewfile.remote` installs VirtualBox only when the hostname is `grey`. The
+   agent starts the "Home Assistant" VirtualBox VM at login and shuts it down
+   cleanly at logout. Create the VM first. On a machine without it, the agent
+   exits and does nothing.
+
+   To shut down, the agent asks Home Assistant's API to power off its host;
+   the VM ignores its virtual power button. In HA, create a long-lived access
+   token (Profile → Security), then store it in the login keychain. The command
+   prompts for the token:
+
+   ```bash
+   security add-generic-password -U -a "$USER" -s home-assistant-vm -w
+   ```
 
 ## Tests
 
