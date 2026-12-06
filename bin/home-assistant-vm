@@ -3,24 +3,24 @@
 # Driven by local.home-assistant-vm.plist: launchd runs it at login. With
 # FileVault on, unlocking the Mac after a boot logs this user in, so login is
 # effectively boot. At logout or shutdown launchd sends TERM, and the script
-# asks Home Assistant to shut its host down, so Home Assistant OS powers off
-# cleanly instead of losing its database mid-write. The VM ignores its virtual
-# power button, which is kept only as a fallback.
-# The API token lives in the login keychain, item "home-assistant-vm":
-#   security add-generic-password -U -a "$USER" -s home-assistant-vm -w
+# types "host shutdown" into the VM's "ha >" console, so Home Assistant OS
+# powers off cleanly instead of losing its database mid-write. It uses the
+# console, not HA's API, because during a reboot Wi-Fi goes down before TERM
+# arrives. The VM ignores its virtual power button. If the VM is still running
+# when time is short, the script saves the VM's state, which resumes with no
+# data loss. The console needs the VM's USB keyboard (--keyboard usb).
 # On a machine without the VM, it exits at once and does nothing.
 set -uo pipefail
 
 VM="Home Assistant"
 VBOX=/usr/local/bin/VBoxManage
-SHUTDOWN_WAIT_SECONDS=80 # Stays under the plist's ExitTimeOut of 90.
-HA_URL=http://192.168.7.40 # Port 80, not 8123.
-TOKEN_KEYCHAIN_SERVICE=home-assistant-vm
+# A real reboot killed VirtualBox 35 s after TERM, and a clean HA poweroff
+# takes about 23 s. Past this many seconds, save the VM's state instead.
+POWEROFF_WAIT_SECONDS=28
+SAVESTATE_WAIT_SECONDS=50 # Stays under the plist's ExitTimeOut of 90.
 
 main() {
 	vm_exists || exit 0
-	# Read the token now: at logout the keychain may already be locked.
-	token=$(read_token)
 	trap stop_vm TERM INT HUP
 	start_vm
 	# Stay alive so launchd has a process to send TERM to.
@@ -43,42 +43,27 @@ start_vm() {
 }
 
 stop_vm() {
-	# One deadline for both attempts; the last 10 seconds go to the fallback.
-	local deadline=$((SECONDS + SHUTDOWN_WAIT_SECONDS))
+	local start=$SECONDS
 	if [[ $(vm_state) == running ]]; then
-		if request_ha_shutdown; then
-			wait_for_poweroff $((deadline - 10))
-		fi
-		if [[ $(vm_state) == running ]]; then
-			log "falling back to the ACPI power button"
-			"$VBOX" controlvm "$VM" acpipowerbutton
-			wait_for_poweroff "$deadline"
+		type_host_shutdown
+		if ! wait_for_poweroff $((start + POWEROFF_WAIT_SECONDS)); then
+			log "no poweroff after ${POWEROFF_WAIT_SECONDS}s; saving the VM's state"
+			"$VBOX" controlvm "$VM" savestate &
+			wait_for_poweroff $((start + SAVESTATE_WAIT_SECONDS))
 		fi
 		log "VM state after stop: $(vm_state)"
 	fi
 	exit 0
 }
 
-read_token() {
-	security find-generic-password -s "$TOKEN_KEYCHAIN_SERVICE" -w 2>/dev/null
-}
-
-# Succeeds when HA accepted the request. HA may drop the connection while it
-# shuts down, so a timeout counts as accepted too.
-request_ha_shutdown() {
-	[[ -n ${token:-} ]] || token=$(read_token)
-	if [[ -z $token ]]; then
-		log "no token in keychain item $TOKEN_KEYCHAIN_SERVICE"
-		return 1
-	fi
-	local status
-	# The header comes from stdin, so the token stays out of the process list.
-	status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 \
-		-X POST -H @- "$HA_URL/api/services/hassio/host_shutdown" \
-		<<<"Authorization: Bearer $token")
-	local rc=$?
-	log "host_shutdown: curl exit $rc, HTTP $status"
-	[[ $rc == 28 || $status == 2* || $status == 502 || $status == 504 ]]
+# Types "host shutdown" at the VM's "ha >" console prompt. The first Enter
+# clears anything already typed on the line.
+type_host_shutdown() {
+	local enter="1c 9c" # Scan codes for pressing and releasing Enter.
+	"$VBOX" controlvm "$VM" keyboardputscancode $enter &&
+		"$VBOX" controlvm "$VM" keyboardputstring "host shutdown" &&
+		"$VBOX" controlvm "$VM" keyboardputscancode $enter
+	log "typed host shutdown: exit $?"
 }
 
 # Waits until the VM leaves "running" or $SECONDS reaches the given deadline.

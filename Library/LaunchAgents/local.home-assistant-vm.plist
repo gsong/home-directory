@@ -32,6 +32,6 @@
 	<string>Standard</string>
 
 	<key>StandardErrorPath</key>
-	<string>/tmp/local.home-assistant-vm.log</string>
+	<string>/Users/george/Library/Logs/local.home-assistant-vm.log</string>
 </dict>
 </plist>
