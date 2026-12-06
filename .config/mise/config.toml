@@ -80,3 +80,16 @@ zoxide = "latest"
 biome = "latest"
 "github:gsong/sprout" = "latest"
 "github:Rikorose/DeepFilterNet" = "0.5.6"
+
+# Shares the current repo's Chrome, with its sign-ins, with the Rex host in
+# AGENT_BROWSER_SHARE_TO (see .bashrc.d/10-agent-browser.bash). Run it from a
+# repo root that has agent-browser.json. It runs in the foreground; close the
+# tab to end the share.
+[tasks."browser:share"]
+description = "Share this repo's Chrome with $AGENT_BROWSER_SHARE_TO over Rex"
+dir = "{{cwd}}"
+run = '''
+plugin=$(ls -d "$HOME"/.claude/plugins/cache/gsong-marketplace/browser/*/ 2>/dev/null | sort -V | tail -1)
+[ -n "$plugin" ] || { echo "Install browser@gsong-marketplace first" >&2; exit 1; }
+exec "$plugin/skills/chrome/scripts/browser-share"
+'''
