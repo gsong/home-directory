@@ -42,6 +42,9 @@ brew "tailscale"               # tailscaled as a LaunchDaemon, so SSH works befo
 # Documents
 brew "poppler"                 # pdftotext and pdftoppm, for Claude reading PDFs
 
+# Local AI
+brew "ollama"                  # Serves Clef to the Clef hook, in containers too
+
 # GUI Applications
 cask "1password", greedy: true # Fallback when the service account can't help
 cask "1password-cli", greedy: true
