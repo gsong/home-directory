@@ -84,12 +84,19 @@ biome = "latest"
 # Shares the current repo's Chrome, with its sign-ins, with the Rex host in
 # AGENT_BROWSER_SHARE_TO (see .bashrc.d/10-agent-browser.bash). Run it from a
 # repo root that has agent-browser.json. It runs in the foreground; close the
-# tab to end the share.
+# tab to end the share. When the host has several Rex sessions, rex needs one
+# to keep the forward, and any of them works. So unless
+# AGENT_BROWSER_SHARE_SESSION already names one, the task picks the host's
+# first session.
 [tasks."browser:share"]
 description = "Share this repo's Chrome with $AGENT_BROWSER_SHARE_TO over Rex"
 dir = "{{cwd}}"
 run = '''
 plugin=$(ls -d "$HOME"/.claude/plugins/cache/gsong-marketplace/browser/*/ 2>/dev/null | sort -V | tail -1)
 [ -n "$plugin" ] || { echo "Install browser@gsong-marketplace first" >&2; exit 1; }
+if [ -z "${AGENT_BROWSER_SHARE_SESSION:-}" ] && [ -n "${AGENT_BROWSER_SHARE_TO:-}" ]; then
+  AGENT_BROWSER_SHARE_SESSION=$(rex -S "$AGENT_BROWSER_SHARE_TO" ls -q 2>/dev/null | head -1) || true
+  export AGENT_BROWSER_SHARE_SESSION
+fi
 exec "$plugin/skills/chrome/scripts/browser-share"
 '''
