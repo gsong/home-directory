@@ -1,10 +1,14 @@
 #!/bin/bash
 # Install the buffalo SMB auto-mount agent on this Mac.
 #
-# Prompts for a NAS account and the shares to mount, stores the password in the
-# login keychain, then generates and activates a LaunchAgent that mounts those
-# shares at login, on wake, and whenever the network changes. Nothing secret is
-# written to disk.
+# Pins the NAS name to its address in /etc/hosts, prompts for a NAS account and
+# the shares to mount, stores the password in the login keychain, then generates
+# and activates a LaunchAgent that mounts those shares at login, on wake, and
+# whenever the network changes. Nothing secret is written to disk.
+#
+# The /etc/hosts pin lets the shares mount away from home too, over Tailscale:
+# the Apple TV advertises the home subnet to the tailnet. The pin assumes the
+# router reserves the NAS's current address for it.
 #
 #   ./install-smb-mounts.command              install or re-install
 #   ./install-smb-mounts.command --uninstall  remove everything it created
@@ -24,6 +28,7 @@ SUPPORT_DIR="$HOME/Library/Application Support/mount-smb-shares"
 SCRIPT_PATH="$SUPPORT_DIR/mount-smb-shares"
 PLIST_PATH="$HOME/Library/LaunchAgents/$LABEL.plist"
 
+HOST_IP=""     # set by require_home_network
 ACCOUNT=""
 PASSWORD=""
 AVAILABLE=""    # newline-separated share names the account can see
@@ -44,6 +49,7 @@ main() {
 
 	refuse_if_symlinked
 	require_home_network
+	pin_host_in_hosts_file
 	prompt_for_working_credentials
 	choose_shares
 	write_mount_script
@@ -71,6 +77,28 @@ require_home_network() {
 Connect this laptop to the home Wi-Fi and run this again."
 	fi
 	printf 'Found %s at %s\n\n' "$HOST" "$ip"
+	HOST_IP="$ip"
+}
+
+# Away from home the mDNS name does not resolve, so /etc/hosts supplies it. The
+# second, IPv6 line is required: with only the IPv4 line, macOS still asks mDNS
+# for an IPv6 address, waits out a 5s timeout, and an SMB connect takes 10s.
+# ::ffff:a.b.c.d is the IPv4 address in IPv6 form; lookups never return it.
+pin_host_in_hosts_file() {
+	local v4 v6
+	v4=$(printf '%s\t%s' "$HOST_IP" "$HOST")
+	v6=$(printf '::ffff:%s\t%s' "$HOST_IP" "$HOST")
+	if /usr/bin/grep -qxF "$v4" /etc/hosts && /usr/bin/grep -qxF "$v6" /etc/hosts; then
+		printf '%s is already pinned to %s in /etc/hosts.\n\n' "$HOST" "$HOST_IP"
+		return
+	fi
+
+	printf 'Pinning %s to %s in /etc/hosts so the shares also mount\n' "$HOST" "$HOST_IP"
+	printf 'away from home over Tailscale. This needs your Mac password.\n'
+	unpin_host_in_hosts_file || fail "Could not update /etc/hosts"
+	printf '%s\n%s\n' "$v4" "$v6" | /usr/bin/sudo /usr/bin/tee -a /etc/hosts >/dev/null ||
+		fail "Could not update /etc/hosts"
+	printf 'Pinned.\n\n'
 }
 
 # Seeds the keychain, then proves the credentials against the NAS. Re-prompts
@@ -166,11 +194,13 @@ write_mount_script() {
 
 log() { /usr/bin/logger -t mount-smb-shares "mount-smb-shares: $*"; }
 
-# Resolving is the reachability test: away from home the mDNS name does not
-# resolve, so this exits quietly. ping is only being used as a resolver here: it
-# prints the address before waiting for a reply, so this still works if the NAS
-# ignores ICMP, and it returns the moment the name resolves (~15ms warm) instead
-# of always waiting out the full mDNS timeout the way dscacheutil did.
+# The installer pins $HOST in /etc/hosts, so the name resolves everywhere. Away
+# from home the NAS is reached through the tailnet subnet route the Apple TV
+# advertises. Without that pin, the mDNS name fails to resolve away from home
+# and this exits quietly. ping is only being used as a resolver here: it prints
+# the address before waiting for a reply, so this still works if the NAS ignores
+# ICMP, and it returns the moment the name resolves (~15ms warm) instead of
+# waiting out the full mDNS timeout the way dscacheutil did.
 #
 # -t5 is a deadline covering resolution as well, so it has to be generous enough
 # for a COLD lookup. -t1 was not: after a reboot there is no cached record, the
@@ -186,7 +216,8 @@ fi
 
 # Confirm SMB is accepting connections before trying to mount, because a failed
 # `mount volume` puts a modal dialog on screen. Checking the resolved address
-# keeps this instant.
+# keeps this instant. With the hosts pin, this is the real "can we reach the
+# NAS?" test: it fails when away from home with Tailscale off.
 if ! /usr/bin/nc -z -G 2 -w 2 "$ip" 445 >/dev/null 2>&1; then
   log "$HOST ($ip) is not accepting SMB connections"
   exit 0
@@ -317,6 +348,15 @@ uninstall() {
 		printf 'were left alone. Remove them in Keychain Access if you want them gone.\n'
 	fi
 
+	if host_is_pinned; then
+		printf 'Removing the %s lines from /etc/hosts (needs your Mac password).\n' "$HOST"
+		if unpin_host_in_hosts_file; then
+			printf 'Removed the /etc/hosts pin.\n'
+		else
+			printf 'Could not edit /etc/hosts. Remove the %s lines by hand.\n' "$HOST"
+		fi
+	fi
+
 	printf '\nUninstalled. Any currently mounted shares stay mounted until you\n'
 	printf 'eject them or restart.\n'
 }
@@ -351,6 +391,19 @@ store_password() {
 forget_password() {
 	/usr/bin/security delete-internet-password \
 		-a "$ACCOUNT" -s "$1" -r "smb " >/dev/null 2>&1
+}
+
+# Matches any /etc/hosts line whose last field is $HOST, whatever its address.
+host_is_pinned() {
+	/usr/bin/awk -v h="$HOST" '$1 !~ /^#/ && $NF == h { found = 1 } END { exit !found }' \
+		/etc/hosts
+}
+
+# Drops every $HOST line, so a re-install with a new address leaves no stale pin.
+unpin_host_in_hosts_file() {
+	host_is_pinned || return 0
+	local pattern="[[:space:]]${HOST//./\\.}[[:space:]]*\$"
+	/usr/bin/sudo /usr/bin/sed -i '' "/$pattern/d" /etc/hosts
 }
 
 all_shares_mounted() {

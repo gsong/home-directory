@@ -1,5 +1,6 @@
 #!/bin/bash
-# Mount the buffalo SMB shares whenever the NAS is on the current network.
+# Mount the buffalo SMB shares whenever the NAS is reachable, on the home
+# network or over Tailscale.
 # Driven by local.mount-smb-shares.plist: at login, then every 5 minutes. That
 # polling also catches a wake or a network change, within 5 minutes.
 # Credentials come from the login keychain, so nothing secret lives here.
@@ -15,11 +16,13 @@ SHARES=(buffy india)
 
 log() { /usr/bin/logger -t mount-smb-shares "mount-smb-shares: $*"; }
 
-# Resolving is the reachability test: away from home the mDNS name does not
-# resolve, so this exits quietly. ping is only being used as a resolver here: it
-# prints the address before waiting for a reply, so this still works if the NAS
-# ignores ICMP, and it returns the moment the name resolves (~15ms warm) instead
-# of always waiting out the full mDNS timeout the way dscacheutil did.
+# /etc/hosts pins $HOST to the NAS's reserved address, so the name resolves
+# everywhere. Away from home the NAS is reached through the tailnet subnet route
+# the Apple TV advertises. Without that hosts line, the mDNS name fails to
+# resolve away from home and this exits quietly. ping is only being used as a
+# resolver here: it prints the address before waiting for a reply, so this still
+# works if the NAS ignores ICMP, and it returns the moment the name resolves
+# (~15ms warm) instead of waiting out the full mDNS timeout like dscacheutil.
 #
 # -t5 is a deadline covering resolution as well, so it has to be generous enough
 # for a COLD lookup. -t1 was not: after a reboot there is no cached record, the
@@ -35,7 +38,8 @@ fi
 
 # Confirm SMB is actually accepting connections before trying to mount, because
 # a failed `mount volume` puts a modal dialog on screen. Checking the resolved
-# address keeps this instant.
+# address keeps this instant. With the hosts pin, this is the real "can we reach
+# the NAS?" test: it fails when away from home with Tailscale off.
 if ! /usr/bin/nc -z -G 2 -w 2 "$ip" 445 >/dev/null 2>&1; then
   log "$HOST ($ip) is not accepting SMB connections"
   exit 0
