@@ -2,7 +2,7 @@
 idiomatic_version_file_enable_tools = []
 minimum_release_age = "7d"
 # My own projects: take new releases immediately.
-minimum_release_age_excludes = ["github:gsong/sprout"]
+minimum_release_age_excludes = ["github:gsong/sprout", "github:gsong/claude-profile-manager"]
 
 [settings.python]
 uv_venv_auto = "create|source"
@@ -80,6 +80,7 @@ zoxide = "latest"
 biome = "latest"
 "github:gsong/sprout" = "latest"
 "github:Rikorose/DeepFilterNet" = "0.5.6"
+"github:gsong/claude-profile-manager" = "latest"
 
 # Shares the current repo's Chrome, with its sign-ins, with the Rex host in
 # AGENT_BROWSER_SHARE_TO (see .bashrc.d/10-agent-browser.bash). Run it from a
