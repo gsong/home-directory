@@ -20,7 +20,9 @@
  *
  * Caching:
  * - Results are cached for 5 minutes in ~/.cache/cc-time-left/usage-data.json
- * - Multiple script instances share the same cache
+ * - Each CLAUDE_CONFIG_DIR gets its own cache, usage-data-<hash>.json, because
+ *   each config dir holds its own login (see configDirScope)
+ * - Multiple script instances for one config dir share its cache
  * - Use --force-refresh to bypass cache and fetch fresh data
  * - Use --debug to see cache hit/miss information and per-window burn rates
  * - 5 minutes is deliberate for the Fable segment too. Fable percent moves far too
@@ -96,12 +98,14 @@
  *
  * Credential Storage (read-only; never refresh the token here, or Claude Code's
  * saved refresh token stops working and it logs out):
- * - macOS: Keychain, service "Claude Code-credentials", account = macOS username
+ * - macOS: Keychain, service "Claude Code-credentials", account = macOS username.
+ *   With CLAUDE_CONFIG_DIR set, the service gains a suffix (see configDirScope)
  * - Linux: $CLAUDE_CONFIG_DIR/.credentials.json, default ~/.claude/.credentials.json
  * - Data, both places: JSON with claudeAiOauth.accessToken
  */
 
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -125,7 +129,10 @@ const PERIOD_DURATION = {
 
 // Cache configuration
 const CACHE_DIR = join(homedir(), ".cache", "cc-time-left");
-const CACHE_FILE = join(CACHE_DIR, "usage-data.json");
+const CACHE_FILE = join(
+  CACHE_DIR,
+  configDirScope(process.env.CLAUDE_CONFIG_DIR).cacheName,
+);
 
 // Visual indicators for the two pace segments: usage versus time elapsed
 const INDICATORS = {
@@ -171,6 +178,31 @@ const flags = {
   forceRefresh: process.argv.includes("--force-refresh"),
   help: process.argv.includes("--help") || process.argv.includes("-h"),
 };
+
+/**
+ * Names the Keychain entry and cache file for a Claude config dir. Claude Code
+ * stores a non-default config dir's login under "Claude Code-credentials-" plus
+ * the first 8 hex of sha256 of the NFC-normalized path. The cache uses the same
+ * suffix, so two profiles never read each other's usage.
+ * @param {string|undefined} configDir - CLAUDE_CONFIG_DIR, or unset
+ * @returns {{keychainService: string, cacheName: string}}
+ */
+export function configDirScope(configDir) {
+  if (!configDir) {
+    return {
+      keychainService: CONFIG.KEYCHAIN_SERVICE,
+      cacheName: "usage-data.json",
+    };
+  }
+  const hash = createHash("sha256")
+    .update(configDir.normalize("NFC"))
+    .digest("hex")
+    .slice(0, 8);
+  return {
+    keychainService: `${CONFIG.KEYCHAIN_SERVICE}-${hash}`,
+    cacheName: `usage-data-${hash}.json`,
+  };
+}
 
 /**
  * Renders the statusline for a usage response
@@ -400,7 +432,7 @@ function getOAuthToken() {
 function readCredentialsFromKeychain() {
   try {
     return execSync(
-      `security find-generic-password -a "$USER" -s "${CONFIG.KEYCHAIN_SERVICE}" -w`,
+      `security find-generic-password -a "$USER" -s "${configDirScope(process.env.CLAUDE_CONFIG_DIR).keychainService}" -w`,
       { encoding: "utf-8" },
     ).trim();
   } catch (error) {
