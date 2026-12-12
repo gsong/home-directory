@@ -61,6 +61,15 @@ test("grey borrows Shared Chrome from silver", () => {
   });
 });
 
+test("sahaj borrows Shared Chrome from silver", () => {
+  for (const hostName of ["sahaj", "sahaj-2"]) {
+    assert.deepEqual(startShell(hostName), {
+      shareTo: "<unset>",
+      sharedFrom: "silver",
+    });
+  }
+});
+
 test("any other Mac sets neither variable", () => {
   assert.deepEqual(startShell("greyhound"), {
     shareTo: "<unset>",
