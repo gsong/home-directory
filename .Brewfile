@@ -91,6 +91,7 @@ cask "microsoft-auto-update"   # Microsoft AutoUpdate
 cask "claude"                  # Anthropic Claude desktop
 cask "docker-desktop", greedy: true
 cask "ghostty", greedy: true   # GPU-accelerated terminal
+cask "rex-app", args: { adopt: true } # Terminal multiplexer; adopt keeps a hand-installed Rex.app
 cask "linear"                  # Linear.app
 cask "ngrok"                   # Secure tunnels to localhost
 cask "sourcetree", greedy: true # Git GUI

@@ -53,6 +53,7 @@ cask "1password-cli", greedy: true
 cask "betterdisplay", greedy: true # Virtual screen for Screen Sharing with the lid closed
 cask "docker-desktop", greedy: true
 cask "google-chrome"           # For agent-browser
+cask "rex-app", args: { adopt: true } # Persistent terminal sessions; adopt keeps a hand-installed Rex.app
 
 # Home Assistant host: only grey runs the Home Assistant OS VM (README step 9).
 cask "virtualbox" if `scutil --get LocalHostName`.strip == "grey"
