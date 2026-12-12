@@ -17,7 +17,11 @@ import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "..", "brew-install");
+const SCRIPT = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "brew-install",
+);
 
 let home;
 afterEach(() => rmSync(home, { recursive: true, force: true }));
@@ -42,7 +46,12 @@ function commandsRun(role) {
   mkdirSync(stubs);
   const log = join(home, "log");
   writeFileSync(log, "");
-  for (const name of ["brew", "sudo", "qlmanage"]) stub(stubs, name, log);
+  for (const name of ["brew", "sudo", "qlmanage", "curl"])
+    stub(stubs, name, log);
+  // Google's install script puts gwscli here; the stand-in skips the download.
+  const localBin = join(home, ".local", "bin");
+  mkdirSync(localBin, { recursive: true });
+  stub(localBin, "gwscli", log);
 
   const result = spawnSync("bash", [SCRIPT], {
     env: { HOME: home, PATH: `${stubs}:/usr/bin:/bin` },
@@ -65,4 +74,21 @@ test("a remote machine installs its Brewfile but skips the desktop steps", () =>
   assert.ok(commands.includes("brew upgrade"));
   assert.ok(!commands.some((c) => c.startsWith("brew cu")));
   assert.ok(!commands.some((c) => c.startsWith("qlmanage")));
+});
+
+test("every machine installs gwscli and refreshes its skill", () => {
+  for (const role of [undefined, "remote\n"]) {
+    const commands = commandsRun(role);
+    assert.ok(
+      commands.includes(
+        "curl -fsSL https://dl.google.com/workspace-cli/install.sh",
+      ),
+    );
+    assert.ok(
+      commands.includes(
+        `gwscli skills install --dir ${join(home, ".agents", "skills")} --overwrite`,
+      ),
+    );
+    rmSync(home, { recursive: true, force: true });
+  }
 });
