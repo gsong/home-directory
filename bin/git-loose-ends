@@ -1,0 +1,249 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["rich>=13.9"]
+# ///
+"""List the git repos under ~/src on silver, grey and sahaj that need attention.
+
+    git-loose-ends [--hide-no-remote]
+
+Each Mac gets its own section. Inside it, repos are grouped by folder, and each
+repo shows its problems: changed and untracked files, unpushed commits,
+branches with no upstream, no remote, stashes and a detached HEAD. A clean,
+fully pushed repo is left out. "Unpushed" is as of each repo's last fetch.
+
+git-loose-ends-scan finds the problems. silver runs it itself and sends it to grey
+and sahaj over ssh. All hosts scan at once. A wide terminal puts a repo and its
+problems on one line; a narrow one puts the problems on the next line.
+
+LOOSE_ENDS_HOSTS (default "silver grey sahaj") lists the hosts.
+LOOSE_ENDS_ROOT overrides ~/src on every host.
+
+--hide-no-remote leaves out "no remote", so a repo whose only problem is that
+it has no remote disappears.
+
+Each Mac scans its own ~/src without ssh. LOOSE_ENDS_LOCAL names it; by default
+it's the host whose name starts this Mac's hostname, such as silver for
+silver-2.
+"""
+
+import argparse
+import os
+import subprocess
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+
+from rich.console import Console, Group
+from rich.padding import Padding
+from rich.rule import Rule
+from rich.table import Table
+from rich.text import Text
+
+SCAN = Path(__file__).resolve().with_name("git-loose-ends-scan")
+NARROW = 70  # below this width, problems go under the repo name
+
+# Problems that can lose work come first and in red.
+STYLES = {
+    "unpushed": "bold red",
+    "uncommitted": "red",
+    "no-remote": "magenta",
+    "untracked": "yellow",
+    "no-upstream": "yellow",
+    "stash": "cyan",
+    "detached": "yellow",
+}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--hide-no-remote", action="store_true")
+    args = parser.parse_args()
+    hosts = hosts_env()
+    console = Console()
+    with ThreadPoolExecutor(len(hosts)) as pool:
+        futures = [pool.submit(scan_host, host) for host in hosts]
+        for host, future in zip(hosts, futures):
+            with console.status(f"Scanning {host}…", spinner="dots"):
+                result = future.result()
+            if args.hide_no_remote:
+                result.repos = without_kind(result.repos, "no-remote")
+            console.print(render_host(result, console.width))
+            console.print()
+
+
+@dataclass
+class HostResult:
+    host: str
+    error: str | None = None
+    # repo path -> problems as (kind, count, branch)
+    repos: dict[str, list[tuple[str, str, str]]] = field(default_factory=dict)
+
+
+def scan_host(host: str) -> HostResult:
+    root = os.environ.get("LOOSE_ENDS_ROOT")
+    args = [root] if root else []
+    if host == local_host(hosts_env()):
+        cmd = ["bash", str(SCAN), *args]
+    else:
+        cmd = [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            host,
+            "bash",
+            "-s",
+            "--",
+            *args,
+        ]
+    try:
+        proc = subprocess.run(
+            cmd,
+            stdin=SCAN.open(),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return HostResult(host, error="timed out")
+    if proc.returncode != 0:
+        lines = proc.stderr.strip().splitlines()
+        return HostResult(host, error=lines[-1] if lines else f"exit {proc.returncode}")
+    return HostResult(host, repos=parse_rows(proc.stdout))
+
+
+def render_host(result: HostResult, width: int) -> Group:
+    if result.error:
+        return Group(
+            host_rule(result.host, Text("unreachable", "bold red")),
+            Text(f"  {result.error}", "dim"),
+        )
+    if not result.repos:
+        return Group(host_rule(result.host, Text("all clean", "green")))
+    count = len(result.repos)
+    summary = Text(
+        f"{count} {'repo needs' if count == 1 else 'repos need'} attention", "bold"
+    )
+    groups = group_by_folder(result.repos)
+    body = narrow_list(groups) if width < NARROW else wide_table(groups, width)
+    return Group(host_rule(result.host, summary), body)
+
+
+# --- helpers ---
+
+
+def hosts_env() -> list[str]:
+    return os.environ.get("LOOSE_ENDS_HOSTS", "silver grey sahaj").split()
+
+
+def local_host(hosts: list[str]) -> str | None:
+    if local := os.environ.get("LOOSE_ENDS_LOCAL"):
+        return local
+    name = os.uname().nodename.split(".")[0]
+    return next((h for h in hosts if name.startswith(h)), None)
+
+
+def without_kind(repos: dict[str, list], kind: str) -> dict[str, list]:
+    kept = {
+        path: [p for p in problems if p[0] != kind] for path, problems in repos.items()
+    }
+    return {path: problems for path, problems in kept.items() if problems}
+
+
+def parse_rows(output: str) -> dict[str, list[tuple[str, str, str]]]:
+    repos: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+    for line in output.splitlines():
+        cols = line.split("\t")
+        if len(cols) == 4:
+            path, kind, count, branch = cols
+            repos[path].append((kind, count, branch))
+    return dict(sorted(repos.items()))
+
+
+def group_by_folder(repos: dict[str, list]) -> dict[str, dict[str, list]]:
+    groups: dict[str, dict[str, list]] = defaultdict(dict)
+    for path, problems in repos.items():
+        p = PurePosixPath(path)
+        groups[str(p.parent)][p.name] = problems
+    return dict(sorted(groups.items()))
+
+
+def host_rule(host: str, summary: Text) -> Rule:
+    return Rule(
+        Text.assemble((host, "bold reverse"), "  ", summary), align="left", style="dim"
+    )
+
+
+def wide_table(groups: dict[str, dict[str, list]], width: int) -> Table:
+    """One table per host, so the problems line up across its folders."""
+    longest = max(len(name) + 2 for repos in groups.values() for name in repos)
+    table = Table.grid(padding=(0, 2))
+    table.add_column(
+        no_wrap=True, max_width=min(longest, width // 2), overflow="ellipsis"
+    )
+    table.add_column(ratio=1, overflow="fold")
+    for folder, repos in groups.items():
+        table.add_row(folder_label(folder), "")
+        for name, problems in repos.items():
+            table.add_row(Text(f"  {name}", "bold"), problem_text(problems))
+    return table
+
+
+def narrow_list(groups: dict[str, dict[str, list]]) -> Group:
+    lines: list = []
+    for folder, repos in groups.items():
+        lines.append(folder_label(folder))
+        for name, problems in repos.items():
+            lines.append(Text(f"  {name}", "bold", overflow="fold"))
+            lines.append(Padding(problem_text(problems), (0, 0, 0, 4), expand=False))
+    return Group(*lines)
+
+
+def folder_label(folder: str) -> Text:
+    return Text(
+        f"{folder}/" if folder != "." else "~/src", "bold blue", overflow="fold"
+    )
+
+
+def problem_text(problems: list[tuple[str, str, str]]) -> Text:
+    """Joins problems with " · ", one phrase per kind, most serious first."""
+    by_kind: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for kind, count, branch in problems:
+        by_kind[kind].append((count, branch))
+    phrases = [
+        Text(phrase(kind, by_kind[kind]), STYLES.get(kind, ""))
+        for kind in STYLES
+        if kind in by_kind
+    ]
+    return Text(" · ", "dim").join(phrases)
+
+
+def phrase(kind: str, items: list[tuple[str, str]]) -> str:
+    count, _ = items[0]
+    match kind:
+        case "unpushed":
+            return ", ".join(f"{n} unpushed on {b}" for n, b in items)
+        case "no-upstream":
+            branches = [b for _, b in items]
+            return f"no upstream: {', '.join(branches)}"
+        case "uncommitted":
+            return f"{count} changed"
+        case "untracked":
+            return f"{count} untracked"
+        case "no-remote":
+            return "no remote"
+        case "stash":
+            return f"{count} stash{'es' if count != '1' else ''}"
+        case "detached":
+            return "detached HEAD"
+    return kind
+
+
+if __name__ == "__main__":
+    main()

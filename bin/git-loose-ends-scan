@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Print one row per problem in the git repos under ROOT (default ~/src).
+# git-loose-ends runs this on each Mac, on grey and sahaj through `ssh HOST bash -s`,
+# so it needs only bash and git.
+#
+#   git-loose-ends-scan [ROOT]
+#
+# Each row is tab-separated: PATH KIND COUNT BRANCH, where PATH is under ROOT.
+#   uncommitted N        changed tracked files
+#   untracked N          new files git doesn't track (ignored files don't count)
+#   unpushed N BRANCH    commits on BRANCH that its upstream lacks, as of the last fetch
+#   no-upstream - BRANCH a local branch with no upstream
+#   no-remote            the repo has no remote
+#   stash N              stash entries
+#   detached             HEAD is not on a branch
+# A clean, fully pushed repo prints nothing. Repos more than 5 folders below
+# ROOT aren't found.
+
+set -uo pipefail
+
+main() {
+	local root=${1:-$HOME/src}
+	cd "$root" || exit 1
+	export -f repo_problems
+	# The depth cap skips huge data trees, such as project-fika's 59,000
+	# folders on sahaj. The deepest .git on any Mac was 5 levels down.
+	find . -maxdepth 6 \( -name node_modules -o -name .venv -o -name vendor \) -prune -o -name .git -print0 |
+		xargs -0 -n1 -P8 bash -c 'repo_problems "$1"' _
+}
+
+# Prints the problem rows of the repo whose .git is at $1.
+repo_problems() {
+	local path=${1#./} n branch upstream track
+	path=${path%/.git}
+	[[ $path == .git ]] && path=.
+	local g=(git -C "$path")
+	row() { printf '%s\t%s\t%s\t%s\n' "$path" "$1" "${2:--}" "${3:--}"; }
+
+	local status
+	status=$("${g[@]}" status --porcelain 2>/dev/null)
+	if [[ -n $status ]]; then
+		n=$(grep -vc '^??' <<<"$status")
+		((n)) && row uncommitted "$n"
+		n=$(grep -c '^??' <<<"$status")
+		((n)) && row untracked "$n"
+	fi
+
+	# A .git file marks a worktree or a submodule. Its main repo already
+	# reports the branches, and a submodule's detached HEAD is normal.
+	[[ -f $path/.git ]] && return 0
+
+	if [[ -z $("${g[@]}" remote 2>/dev/null) ]]; then
+		row no-remote
+	else
+		while IFS='|' read -r branch upstream track; do
+			if [[ -z $upstream ]]; then
+				row no-upstream - "$branch"
+			elif [[ $track =~ ahead\ ([0-9]+) ]]; then
+				row unpushed "${BASH_REMATCH[1]}" "$branch"
+			fi
+		done < <("${g[@]}" for-each-ref refs/heads --format='%(refname:short)|%(upstream)|%(upstream:track)')
+	fi
+	n=$("${g[@]}" stash list 2>/dev/null | wc -l | tr -d ' ')
+	((n)) && row stash "$n"
+	"${g[@]}" symbolic-ref -q HEAD >/dev/null 2>&1 || row detached
+	return 0
+}
+
+main "$@"

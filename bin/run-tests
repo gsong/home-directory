@@ -2,6 +2,7 @@
 # Runs every test in the repo. Extra arguments go to node, so `run-tests
 # --test-name-pattern=foo` works. The Bun script bin/clean-url.ts has its own
 # test script, run with `bun` because `bun test` cannot auto-install packages.
+# git-loose-ends has a bash test, since it drives real git repos and a stub ssh.
 #
 # The globs are spelled out because node --test skips dot directories when it
 # discovers tests on its own, which hides everything under .claude and
@@ -15,4 +16,5 @@ repo=$(cd -P "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 cd "$repo"
 
 node --test "$@" '.claude/**/*.test.mjs' '.bashrc.d/**/*.test.mjs' 'bin/**/*.test.mjs'
+bin/git-loose-ends.test/git-loose-ends.test.sh
 exec bun bin/clean-url.test/clean-url.test.ts
