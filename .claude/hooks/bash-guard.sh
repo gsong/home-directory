@@ -92,7 +92,10 @@ check_command() {
   case ${w[i]##*/} in
   bash | sh | zsh | dash | ksh) check_shell "${w[@]:i+1}" ;;
   eval) scan "${w[*]:i+1}" ;;
-  pkill | killall) ask "Run 'pgrep -fl' with the same pattern first, and approve only if it lists just the processes you mean to stop." ;;
+  # Denied, not asked: an ask shows the reason only to George, so the model
+  # never gets to run pgrep first. macOS pkill stops reading options at the
+  # first pattern, so 'pkill -f cat -P $$' once quit every app.
+  pkill | killall) deny "Stop processes by PID instead: list matches with 'pgrep -fl <pattern>', check the list holds only processes you started, then 'kill <pid>...'. For a background task, use TaskStop." ;;
   rm) check_rm "${w[@]:i+1}" ;;
   git) check_git "${w[@]:i+1}" ;;
   gh) ((draft)) || check_gh "${w[@]:i+1}" ;;
