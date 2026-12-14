@@ -95,14 +95,10 @@ Shell (bash), git, tmux, and editor configs.
    cleanly at logout. Create the VM first. On a machine without it, the agent
    exits and does nothing.
 
-   To shut down, the agent asks Home Assistant's API to power off its host;
-   the VM ignores its virtual power button. In HA, create a long-lived access
-   token (Profile → Security), then store it in the login keychain. The command
-   prompts for the token:
-
-   ```bash
-   security add-generic-password -U -a "$USER" -s home-assistant-vm -w
-   ```
+   To shut down, the agent types `host shutdown` at the VM's `ha >` console.
+   The VM ignores its virtual power button. The console needs the VM's USB
+   keyboard (`VBoxManage modifyvm "Home Assistant" --keyboard usb`). It needs
+   no token and no network.
 
 ## Tests
 
