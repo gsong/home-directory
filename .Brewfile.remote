@@ -53,6 +53,7 @@ cask "1password-cli", greedy: true
 cask "betterdisplay", greedy: true # Virtual screen for Screen Sharing with the lid closed
 cask "docker-desktop", greedy: true
 cask "google-chrome"           # For agent-browser
+cask "google-drive"            # Streams Drive files: sahaj the work account, grey the personal one
 cask "home-assistant"          # Companion app, used over Screen Sharing
 cask "rex-app", args: { adopt: true } # Persistent terminal sessions; adopt keeps a hand-installed Rex.app
 
