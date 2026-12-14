@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>local.share-watcher</string>
+
+	<!-- Lends silver's Chrome to grey and sahaj when a Claude session there
+	     asks. Only silver runs it; README step 10 links it. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/george/bin/share-watcher</string>
+	</array>
+
+	<!-- launchd's own PATH holds only the system folders. rex and Homebrew's
+	     bash are in /opt/homebrew/bin, and jq comes from mise's shims. -->
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/Users/george/.local/share/mise/shims:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+	</dict>
+
+	<!-- Starts at login, and again whenever the watcher exits. -->
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+
+	<!-- With an empty allowlist the watcher exits at once. Wait a minute
+	     between restarts so that loop stays quiet in the log. -->
+	<key>ThrottleInterval</key>
+	<integer>60</integer>
+
+	<!-- The forwards that rex starts for each share are this job's children.
+	     They end with the watcher, which is what the record of shares
+	     expects. -->
+
+	<key>StandardOutPath</key>
+	<string>/Users/george/Library/Logs/local.share-watcher.log</string>
+	<key>StandardErrorPath</key>
+	<string>/Users/george/Library/Logs/local.share-watcher.log</string>
+</dict>
+</plist>

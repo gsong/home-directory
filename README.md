@@ -100,6 +100,23 @@ Shell (bash), git, tmux, and editor configs.
    keyboard (`VBoxManage modifyvm "Home Assistant" --keyboard usb`). It needs
    no token and no network.
 
+10. On silver only, the Shared Chrome host: link the share watcher, its
+    allowlist and its launchd agent by hand, then load the agent:
+
+    ```bash
+    ln -s ../.home-directory/bin/share-watcher ~/bin/share-watcher
+    ln -s ../../.home-directory/.config/agent-browser/share-allowlist ~/.config/agent-browser/share-allowlist
+    ln -s ../../.home-directory/Library/LaunchAgents/local.share-watcher.plist ~/Library/LaunchAgents/local.share-watcher.plist
+    launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.share-watcher.plist
+    ```
+
+    `.stow-local-ignore` skips all three, so other machines never get them.
+    The agent runs the browser plugin's share watcher from login. When a
+    Claude session on grey or sahaj asks for silver's Chrome, the watcher
+    opens it and forwards it over Rex, if `share-allowlist` grants that host
+    the repo's `chromeProfile`. The log is
+    `~/Library/Logs/local.share-watcher.log`.
+
 ## Tests
 
 `bin/run-tests` runs everything. Arguments pass through to node, so

@@ -1,0 +1,23 @@
+# Shared Chrome: which Mac may borrow which of silver's Chrome profiles.
+# One "<host> <chromeProfile>" line per grant. The host is its Rex label, as
+# `rex hosts` lists it. The profile is the chromeProfile in a repo's
+# agent-browser.json. The watcher (bin/share-watcher) serves only the hosts
+# named here. It reads the grants again for each request, but reads the hosts
+# only when it starts: after adding a host, run
+# `launchctl kickstart -k gui/$(id -u)/local.share-watcher`.
+
+# grey: personal and Costmine repos.
+grey costmine
+grey personal-finance
+grey tutor-ava-math
+grey research-home-assistant-install
+grey squarespace-ssl-cert-investigation
+# grey: AIP, until src-spread ticket 04 moves it to sahaj. Remove these then.
+grey ai-progress
+grey people-matcher
+
+# sahaj: Sahaj work and AIP.
+sahaj gs-sahaj-marketplace
+sahaj sahaj-cc-docker
+sahaj ai-progress
+sahaj people-matcher

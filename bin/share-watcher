@@ -1,0 +1,35 @@
+#!/bin/bash
+# Runs the browser plugin's share watcher from the newest installed plugin.
+# Driven by local.share-watcher.plist: launchd runs it at login on silver, so
+# grey and sahaj can borrow silver's Chrome. The plugin lives in a folder
+# named by its version, under ~/.claude and under each ccp profile, and that
+# folder changes with every release. This script finds it again each start,
+# so the launchd agent needs no edit after a plugin update.
+#
+# The watcher reads ~/.config/agent-browser/share-allowlist, and exits 1 when
+# it grants nothing.
+set -euo pipefail
+
+main() {
+	local watcher
+	watcher=$(newest_watcher)
+	if [ -z "$watcher" ]; then
+		echo "No installed browser plugin has share-watcher. Install browser 2.1.0 or later from gsong-marketplace." >&2
+		exit 1
+	fi
+	exec "$watcher" "$@"
+}
+
+# Prints the share-watcher path with the highest plugin version, or nothing.
+newest_watcher() {
+	local cache=plugins/cache/gsong-marketplace/browser
+	local script=skills/chrome/scripts/share-watcher
+	local path
+	for path in "$HOME"/.claude/"$cache"/*/"$script" "$HOME"/.claude-profiles/*/"$cache"/*/"$script"; do
+		[ -x "$path" ] || continue
+		# The version is the folder four levels above the script.
+		printf '%s\t%s\n' "$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$path")")")")")" "$path"
+	done | sort -t $'\t' -k1,1V | tail -n 1 | cut -f 2
+}
+
+main "$@"
