@@ -115,8 +115,7 @@
     "security-guidance@claude-plugins-official": true,
     "mattpocock-skills@claude-plugins-official": true,
     "writing@gsong-marketplace": true,
-    "browser@gsong-marketplace": true,
-    "sps-school-progress@sps-school-progress": true
+    "browser@gsong-marketplace": true
   },
   "extraKnownMarketplaces": {
     "claude-plugins-official": {
@@ -144,13 +143,6 @@
       "source": {
         "source": "github",
         "repo": "cloudflare/skills"
-      },
-      "autoUpdate": true
-    },
-    "sps-school-progress": {
-      "source": {
-        "source": "github",
-        "repo": "gsong/sps-school-progress"
       },
       "autoUpdate": true
     },
