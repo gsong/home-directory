@@ -12,7 +12,11 @@ set -uo pipefail
 # makes an otherwise healthy mount fail at random.
 HOST=buffalo.local
 ACCOUNT=george
-SHARES=(buffy india)
+# Every Mac mounts buffy. Only silver also mounts india.
+case "$(/usr/sbin/scutil --get LocalHostName 2>/dev/null)" in
+silver*) SHARES=(buffy india) ;;
+*) SHARES=(buffy) ;;
+esac
 
 log() { /usr/bin/logger -t mount-smb-shares "mount-smb-shares: $*"; }
 
