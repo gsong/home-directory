@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Updates this Mac's tools, then deletes what the updates leave behind.
+#
+#   update-all [STEP...]
+#
+# With no STEP, runs every step below in order. Each step runs even when an
+# earlier one failed. brew-install asks for the sudo password first.
+#
+#   brew    brew-install, then brew autoremove (dependencies nothing needs)
+#           and brew cleanup --prune=all -s (old versions, every download).
+#   mise    mise up, then mise prune (tool versions nothing selects) and
+#           mise cache prune.
+#   uv      uv tool upgrade --all, then uv cache prune.
+#   skills  npx skills update -g.
+#   npm     npm cache clean, then deletes each npx package folder that no
+#           running process was started from.
+#   pnpm    pnpm store prune, when pnpm is installed.
+#   claude  claude update, then cc-prune (old Claude binaries and plugin
+#           versions).
+#
+# Ends with "update-all: ok" or "update-all: failed: STEP, ...", and exits 1
+# when a step failed. The skills step, and the gwscli skill refresh in
+# brew-install, write into ~/.home-directory; a last line names the files
+# changed there, to commit before the next fleet-sync.
+
+set -uo pipefail
+
+STEPS=(brew mise uv skills npm pnpm claude)
+
+main() {
+	local steps=("$@") step failed=()
+	((${#steps[@]})) || steps=("${STEPS[@]}")
+	for step in "${steps[@]}"; do
+		[[ " ${STEPS[*]} " == *" $step "* ]] || usage
+	done
+	for step in "${steps[@]}"; do
+		printf '\n=== %s\n' "$step"
+		"step_$step" || failed+=("$step")
+	done
+	echo
+	report_home_directory
+	if ((${#failed[@]})); then
+		echo "update-all: failed: $(join "${failed[@]}")"
+		return 1
+	fi
+	echo "update-all: ok"
+}
+
+usage() {
+	awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" >&2
+	exit 2
+}
+
+step_brew() {
+	brew-install && brew autoremove && brew cleanup --prune=all -s
+}
+
+step_mise() {
+	mise up && mise prune -y && mise cache prune
+}
+
+step_uv() {
+	uv-install && mise x -- uv cache prune
+}
+
+step_skills() {
+	npx -y skills update -g
+}
+
+step_npm() {
+	local cache dir procs
+	cache=$(npm config get cache) || return
+	npm cache clean --force || return
+	procs=$(ps -Ao command=)
+	for dir in "$cache"/_npx/*/; do
+		[[ -d $dir ]] || continue
+		[[ $procs == *"$dir"* ]] && continue
+		rm -rf "$dir"
+	done
+}
+
+step_pnpm() {
+	command -v pnpm >/dev/null || return 0
+	pnpm store prune
+}
+
+step_claude() {
+	claude update && cc-prune
+}
+
+# Compares content, not file stats, like fleet-sync: the repo's clean filter
+# makes git status list .claude/settings.json whenever its local keys change.
+report_home_directory() {
+	local repo=$HOME/.home-directory changed
+	[[ -d $repo/.git ]] || return 0
+	changed=$(
+		cd "$repo" &&
+			{ git diff --name-only && git diff --cached --name-only && git ls-files --others --exclude-standard; } | sort -u
+	)
+	[[ -n $changed ]] || return 0
+	echo "update-all: ~/.home-directory has changes to commit:"
+	echo "$changed"
+}
+
+join() {
+	local IFS=,
+	local joined="$*"
+	echo "${joined//,/, }"
+}
+
+main "$@"

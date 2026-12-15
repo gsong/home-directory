@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Deletes Claude Code files that nothing uses anymore.
+#
+#   cc-prune [--dry-run]
+#
+# - Claude binaries: every version in ~/.local/share/claude/versions except the
+#   one ~/.local/bin/claude points to and any a running process has open.
+# - Plugin versions: in ~/.claude and each ~/.claude-profiles/* profile, every
+#   folder under plugins/cache/MARKETPLACE/PLUGIN/ whose path is no
+#   installPath in that profile's plugins/installed_plugins.json. Claude Code
+#   leaves these behind on each plugin update and only deletes them a week
+#   later, and never in a profile it no longer runs.
+# - temp_git_* folders under plugins/cache, left by interrupted marketplace
+#   clones, once they are an hour old.
+#
+# A plugin version stays when a live Claude session has marked it in use
+# (its .in_use folder holds a file named after that session's PID), or when a
+# running process's command line names it, such as share-watcher. A profile
+# whose installed_plugins.json can't be read, or lists nothing, is skipped.
+#
+# Deleted files are gone, not in the Trash: all of them download again on
+# demand. Prints one line per deletion and a total. --dry-run prints the
+# same lines and deletes nothing.
+
+set -uo pipefail
+
+DRY_RUN=
+PROCS=
+FREED_KB=0
+
+main() {
+	case ${1:-} in
+	'') ;;
+	--dry-run) DRY_RUN=1 ;;
+	*) usage ;;
+	esac
+	PROCS=$(ps -Ao command= 2>/dev/null)
+	prune_binaries
+	local cfg
+	for cfg in "$HOME/.claude" "$HOME"/.claude-profiles/*; do
+		[[ -d $cfg/plugins/cache ]] && prune_plugins "$cfg"
+	done
+	local verb=freed
+	[[ -n $DRY_RUN ]] && verb="would free"
+	echo "cc-prune: $verb $((FREED_KB / 1024)) MB"
+}
+
+usage() {
+	awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" >&2
+	exit 2
+}
+
+prune_binaries() {
+	local dir=$HOME/.local/share/claude/versions current open v
+	[[ -d $dir ]] || return 0
+	current=$(readlink "$HOME/.local/bin/claude" 2>/dev/null)
+	if [[ -z $current ]]; then
+		echo "cc-prune: ~/.local/bin/claude is not a link; keeping every Claude binary" >&2
+		return 0
+	fi
+	open=$(lsof -Fn +D "$dir" 2>/dev/null | sed -n 's/^n//p')
+	for v in "$dir"/*; do
+		[[ -e $v ]] || continue
+		[[ $v == "$current" || ${v##*/} == "${current##*/}" ]] && continue
+		grep -qxF -- "$v" <<<"$open" && continue
+		delete "$v"
+	done
+}
+
+prune_plugins() {
+	local cfg=$1 cache=$1/plugins/cache keep dir
+	if ! keep=$(jq -r '.plugins[][].installPath' "$cfg/plugins/installed_plugins.json" 2>/dev/null) || [[ -z $keep ]]; then
+		echo "cc-prune: skipping ${cfg/#$HOME/\~}, its installed_plugins.json lists nothing" >&2
+		return 0
+	fi
+	while IFS= read -r -d '' dir; do
+		grep -qxF -- "$dir" <<<"$keep" && continue
+		in_use "$dir" && continue
+		delete "$dir"
+	done < <(find "$cache" -mindepth 3 -maxdepth 3 -type d ! -path "$cache/temp_git_*" -print0)
+	while IFS= read -r -d '' dir; do
+		delete "$dir"
+	done < <(find "$cache" -mindepth 1 -maxdepth 1 -type d -name 'temp_git_*' -mmin +60 -print0)
+	[[ -n $DRY_RUN ]] || find "$cache" -mindepth 1 -maxdepth 2 -type d -empty -delete 2>/dev/null
+}
+
+# True when a live session marked DIR in use, or a process's command line
+# names a file in it.
+in_use() {
+	local dir=$1 marker
+	for marker in "$dir"/.in_use/*; do
+		[[ -e $marker ]] || continue
+		kill -0 "${marker##*/}" 2>/dev/null && return 0
+	done
+	[[ $PROCS == *"$dir/"* ]]
+}
+
+delete() {
+	local kb
+	kb=$(du -sk "$1" 2>/dev/null | cut -f1)
+	FREED_KB=$((FREED_KB + ${kb:-0}))
+	if [[ -n $DRY_RUN ]]; then
+		echo "would delete ${1/#$HOME/\~}"
+	else
+		echo "deleted ${1/#$HOME/\~}"
+		rm -rf "$1"
+	fi
+}
+
+main "$@"
