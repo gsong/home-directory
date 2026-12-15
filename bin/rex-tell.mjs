@@ -71,36 +71,52 @@ function main() {
   console.log(capture().trimEnd().split("\n").slice(-12).join("\n"));
 }
 
+// Matches one escape sequence: CSI (ESC [ ... final byte), OSC (ESC ] ...
+// BEL or ST), a DCS, SOS, PM or APC string, any other ESC sequence, or a
+// lone ESC. Every ESC lands in a match, so no text after one is lost.
+const ESCAPE =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: terminal escapes start with ESC
+  /(\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][^\x1b]*\x1b\\|\x1b[ -/]*[0-~]|\x1b)/;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: terminal escapes start with ESC
+const CSI = /^\x1b\[([0-?]*)[ -/]*([@-~])$/;
+
 // Turns one line of a styled capture into the text it shows. Rex writes runs
 // of spaces as cursor moves (ESC[nC), so those become spaces. With
 // skipDim, text drawn with the dim attribute (SGR 2) is left out.
 function visibleText(line, { skipDim = false } = {}) {
   let out = "";
   let dimmed = false;
-  const parts = line
-    .replace(/\r/g, "")
-    .split(/(\x1b\[[0-9;]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\))/);
-  for (const part of parts) {
-    const csi = /^\x1b\[([0-9;]*)([A-Za-z])$/.exec(part);
-    if (csi) {
+  line
+    .split("\r")
+    .join("")
+    .split(ESCAPE)
+    .forEach((part, i) => {
+      // split() puts captured escapes at odd indexes and text at even ones.
+      if (i % 2 === 0) {
+        if (!(skipDim && dimmed)) out += part;
+        return;
+      }
+      const csi = CSI.exec(part);
+      if (!csi || csi[1].startsWith("?")) return;
       if (csi[2] === "C") out += " ".repeat(Number(csi[1] || 1));
-      if (csi[2] === "m") dimmed = applySgr(csi[1], dimmed);
-    } else if (!part.startsWith("\x1b") && !(skipDim && dimmed)) {
-      out += part;
-    }
-  }
+      if (csi[2] === "m") dimmed = dimAfterSgr(csi[1], dimmed);
+    });
   return out;
 }
 
 // Returns whether text is dim after an SGR sequence with these parameters.
 // Colour parameters (38;5;n and 38;2;r;g;b) are skipped, so their numbers
-// are not read as attributes.
-function applySgr(params, dimmed) {
-  const codes = params === "" ? [0] : params.split(";").map(Number);
-  for (let i = 0; i < codes.length; i++) {
-    const code = codes[i];
-    if (code === 38 || code === 48 || code === 58) {
-      i += codes[i + 1] === 2 ? 4 : 2;
+// are not read as attributes. A colon-form parameter (38:2::r:g:b) carries
+// its own arguments, so only its first number counts.
+function dimAfterSgr(params, dimmed) {
+  const fields = params === "" ? ["0"] : params.split(";");
+  for (let i = 0; i < fields.length; i++) {
+    const code = Number(fields[i].split(":")[0] || 0);
+    if (
+      (code === 38 || code === 48 || code === 58) &&
+      !fields[i].includes(":")
+    ) {
+      i += fields[i + 1] === "2" ? 4 : 2;
     } else if (code === 0 || code === 22) {
       dimmed = false;
     } else if (code === 2) {

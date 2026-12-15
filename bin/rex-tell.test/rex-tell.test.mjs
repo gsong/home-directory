@@ -70,6 +70,24 @@ test("a styled empty prompt is idle", () => {
   assert.equal(paneState(styled("idle")), "idle");
 });
 
+test("a styled running turn is busy", () => {
+  assert.equal(paneState(styled("busy")), "busy");
+});
+
+test("an escape sequence before typed text does not hide the text", () => {
+  // A private-mode sequence (show cursor) once swallowed the text after it.
+  assert.equal(paneState("❯ \x1b[0m\x1b[?25hhello"), "typing");
+  assert.equal(paneState("❯ \x1b[38:2::255:0:0mhello\x1b[0m"), "typing");
+  assert.equal(paneState("❯ \x1b(Bhello"), "typing");
+});
+
+test("an escape sequence inside dialog text does not hide the dialog", () => {
+  assert.equal(
+    paneState("\x1b[?25l↑/↓ to navigate · enter to select\n❯ 1. Yes"),
+    "dialog",
+  );
+});
+
 test("a dim suggestion at the prompt is idle, not typing", () => {
   assert.equal(paneState(styled("suggestion")), "idle");
 });
