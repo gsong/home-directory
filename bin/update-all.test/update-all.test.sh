@@ -15,6 +15,8 @@ main() {
 	test_a_failed_step_does_not_stop_the_rest
 	test_named_steps_run_alone
 	test_unknown_step_prints_usage
+	test_busy_uv_cache_skips_the_prune
+	test_failed_uv_prune_with_no_uv_running_fails
 	test_unused_npx_folders_are_deleted
 	test_changes_in_home_directory_are_named
 	if ((FAILS)); then
@@ -58,6 +60,20 @@ test_unknown_step_prints_usage() {
 	expect_no_log .
 }
 
+test_busy_uv_cache_skips_the_prune() {
+	setup
+	PGREP_STATUS=0 FAIL_CMD=mise run_update uv
+	expect_status 0
+	expect_out "^uv cache prune skipped"
+}
+
+test_failed_uv_prune_with_no_uv_running_fails() {
+	setup
+	PGREP_STATUS=1 FAIL_CMD=mise run_update uv
+	expect_status 1
+	expect_out "^update-all: failed: uv\$"
+}
+
 test_unused_npx_folders_are_deleted() {
 	setup
 	mkdir -p "$T/npm-cache/_npx/idle/node_modules" "$T/npm-cache/_npx/busy/node_modules"
@@ -94,7 +110,10 @@ setup() {
 		chmod +x "$T/stubs/$tool"
 	done
 	printf '#!/bin/sh\ncat %q\n' "$T/ps-out" >"$T/stubs/ps"
+	# shellcheck disable=SC2016 # the stub expands PGREP_STATUS when it runs
+	printf '#!/bin/sh\nexit ${PGREP_STATUS:-1}\n' >"$T/stubs/pgrep"
 	chmod +x "$T/stubs/ps"
+	chmod +x "$T/stubs/pgrep"
 }
 
 run_update() {

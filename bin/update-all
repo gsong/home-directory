@@ -10,7 +10,8 @@
 #           and brew cleanup --prune=all -s (old versions, every download).
 #   mise    mise up, then mise prune (tool versions nothing selects) and
 #           mise cache prune.
-#   uv      uv tool upgrade --all, then uv cache prune.
+#   uv      uv tool upgrade --all, then uv cache prune, skipped while a
+#           running uv process holds the cache.
 #   skills  npx skills update -g.
 #   npm     npm cache clean, then deletes each npx package folder that no
 #           running process was started from.
@@ -59,8 +60,17 @@ step_mise() {
 	mise up && mise prune -y && mise cache prune
 }
 
+# A long-running `uv run`, such as a home-assistant script on grey, holds the
+# cache for days, and prune waits for it. --force would prune anyway, but
+# could delete the environment that script runs from, so skip the prune.
 step_uv() {
-	uv-install && mise x -- uv cache prune
+	uv-install || return
+	UV_LOCK_TIMEOUT=10 mise x -- uv cache prune && return
+	if pgrep -fq '(^|/)uvx? '; then
+		echo "uv cache prune skipped: a running uv process holds the cache"
+		return 0
+	fi
+	return 1
 }
 
 step_skills() {
