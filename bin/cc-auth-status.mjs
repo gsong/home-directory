@@ -6,12 +6,6 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const CONFIG_FILE = join(
-  homedir(),
-  ".config",
-  "cc-auth-status",
-  "accounts.json",
-);
 const CACHE_DIR = join(homedir(), ".cache", "cc-auth-status");
 // One cache per CLAUDE_CONFIG_DIR: each config dir holds its own login.
 const CACHE_FILE = join(CACHE_DIR, cacheName(process.env.CLAUDE_CONFIG_DIR));
@@ -61,7 +55,8 @@ function cacheName(configDir) {
 }
 
 // Under ccp, the profile's own label and color win, and a login to the wrong
-// org shows a warning. Without ccp, accounts.json maps the org to a label.
+// org shows a warning. Without ccp, the org name from `claude auth status`
+// shows.
 function describe(status) {
   const ccpLabel = process.env.CCP_LABEL;
   if (ccpLabel) {
@@ -73,8 +68,7 @@ function describe(status) {
     }
     return text;
   }
-  const entry = loadAccountMap()[status.orgId];
-  return colorize(entry?.label || status.orgName || "?", entry?.color);
+  return status.orgName || "?";
 }
 
 function readCache() {
@@ -96,15 +90,6 @@ function writeCache(data) {
     mkdirSync(CACHE_DIR, { recursive: true });
     writeFileSync(CACHE_FILE, JSON.stringify({ timestamp: Date.now(), data }));
   } catch {}
-}
-
-function loadAccountMap() {
-  try {
-    return JSON.parse(readFileSync(CONFIG_FILE, "utf8"));
-  } catch {
-    debug("No accounts config found at", CONFIG_FILE);
-    return {};
-  }
 }
 
 function getAuthStatus() {
