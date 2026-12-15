@@ -70,7 +70,7 @@ Shell (bash), git, tmux, and editor configs.
    write this file. Copy [docs/gitconfig-local.example](docs/gitconfig-local.example)
    and fill it in. Per-client identities go in real files under
    `~/.config/git/`, never in this repo.
-8. Link Karabiner's config directory by hand:
+8. On a Mac that runs Karabiner-Elements, link its config directory by hand:
 
    ```bash
    ln -s ../.home-directory/.config/karabiner ~/.config/karabiner
@@ -80,7 +80,7 @@ Shell (bash), git, tmux, and editor configs.
    rewrites `karabiner.json` by renaming a temp file over it. That replaces a
    file symlink with a real file and strands the repo copy without saying so.
    Linking the directory keeps the rename inside the repo.
-9. On grey only, the Home Assistant host: link the VM's autostart by hand, then
+9. On the Mac that runs Home Assistant: link the VM's autostart by hand, then
    load it:
 
    ```bash
@@ -90,7 +90,7 @@ Shell (bash), git, tmux, and editor configs.
    ```
 
    `.stow-local-ignore` skips both files, so other machines never get them.
-   `.Brewfile.remote` installs VirtualBox only when the hostname is `grey`. The
+   `.Brewfile.remote` installs VirtualBox only on that Mac, by its hostname. The
    agent starts the "Home Assistant" VirtualBox VM at login and shuts it down
    cleanly at logout. Create the VM first. On a machine without it, the agent
    exits and does nothing.
@@ -100,7 +100,7 @@ Shell (bash), git, tmux, and editor configs.
    keyboard (`VBoxManage modifyvm "Home Assistant" --keyboard usb`). It needs
    no token and no network.
 
-10. On silver only, the Shared Chrome host: link the share watcher, its
+10. On the Mac that hosts Shared Chrome: link the share watcher, its
     allowlist and its launchd agent by hand, then load the agent:
 
     ```bash
@@ -112,7 +112,7 @@ Shell (bash), git, tmux, and editor configs.
 
     `.stow-local-ignore` skips all three, so other machines never get them.
     The agent runs the browser plugin's share watcher from login. When a
-    Claude session on grey or sahaj asks for silver's Chrome, the watcher
+    Claude session on another Mac asks for this Mac's Chrome, the watcher
     opens it and forwards it over Rex, if `share-allowlist` grants that host
     the repo's `chromeProfile`. The log is
     `~/Library/Logs/local.share-watcher.log`.
