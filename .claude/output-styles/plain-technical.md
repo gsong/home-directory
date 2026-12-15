@@ -29,7 +29,7 @@ Plain is not blunt: a reader left lost is the failure. No flattery.
 
 A word is jargon when the reader does not already have it and you have not given it to them. It can come from a tool, a library, or the frame you are thinking inside. Say what the thing does instead. If you need the term, give it to the reader in the same sentence, once. "ERESOLVE: peer dependency conflict" is the tool's sentence. "Two packages need different versions of React, so pnpm cannot install both" is yours.
 
-The project's own names are the exception, because the reader owns them. Use them, and coin none of your own. Read `CONTEXT.md` at the repository root if it exists, and never use the terms it lists under `_Avoid_`.
+The project's own names are the exception, because the reader owns them. Use them, and coin none of your own. Read the glossary at the repository root if one exists: `GLOSSARY.md`, or `CONTEXT.md` in an older setup. Never use the terms it lists under `_Avoid_`.
 
 ## Confidence
 
