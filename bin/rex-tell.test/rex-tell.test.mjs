@@ -3,6 +3,7 @@
 // message as its answer and went on to move money.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { paneState, parseArgs } from "../rex-tell.mjs";
@@ -42,6 +43,11 @@ const dialog = ` Click "Transfer money"?
 
   ↑/↓ to navigate · enter to select · esc to cancel`;
 
+// Styled captures (`rex capture --format=vt`) of real panes, taken on
+// 2026-12-14. Claude Code draws its suggestion in dim text after a turn.
+const styled = (name) =>
+  readFileSync(new URL(`fixtures/${name}.vt`, import.meta.url), "utf8");
+
 const typing = idle.replace(/^❯ ?$/m, "❯ half-typed note from George");
 
 test("an empty prompt with no work running is idle", () => {
@@ -58,6 +64,18 @@ test("a question dialog is refused, though its first option starts with ❯", ()
 
 test("text the user is typing at the prompt is refused", () => {
   assert.equal(paneState(typing), "typing");
+});
+
+test("a styled empty prompt is idle", () => {
+  assert.equal(paneState(styled("idle")), "idle");
+});
+
+test("a dim suggestion at the prompt is idle, not typing", () => {
+  assert.equal(paneState(styled("suggestion")), "idle");
+});
+
+test("styled text the user typed at the prompt is refused", () => {
+  assert.equal(paneState(styled("typing")), "typing");
 });
 
 test("dialog words far up in the scrollback do not block an idle pane", () => {
