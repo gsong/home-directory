@@ -1,0 +1,6 @@
+# uv uses only the Pythons on PATH, which mise manages per directory, and
+# never downloads its own. Don't reach for `mise sync python --uv` instead:
+# it copies each Python into uv (about 143 MB per version) rather than
+# linking it, and links uv's Pythons back into mise.
+python-preference = "only-system"
+python-downloads = "never"
