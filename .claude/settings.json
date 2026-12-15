@@ -138,20 +138,6 @@
         "repo": "gsong/claude-marketplace"
       },
       "autoUpdate": true
-    },
-    "cloudflare": {
-      "source": {
-        "source": "github",
-        "repo": "cloudflare/skills"
-      },
-      "autoUpdate": true
-    },
-    "gsong-private": {
-      "source": {
-        "source": "github",
-        "repo": "gsong/claude-marketplace-private"
-      },
-      "autoUpdate": true
     }
   },
   "outputStyle": "Plain Technical",
