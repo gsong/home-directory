@@ -2,7 +2,7 @@
 idiomatic_version_file_enable_tools = []
 minimum_release_age = "7d"
 # My own projects: take new releases immediately.
-minimum_release_age_excludes = ["github:gsong/sprout", "github:gsong/claude-profile-manager"]
+minimum_release_age_excludes = ["github:gsong/sprout", "github:gsong/claude-profile-manager", "npm:@gsong/ccmcp"]
 
 [settings.python]
 uv_venv_auto = "create|source"
