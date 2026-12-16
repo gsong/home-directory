@@ -306,8 +306,8 @@ describe("draft PRs", [
 
 // A deny anywhere in the command outranks an ask that came first.
 describe("precedence", [
-  ["deny", "pkill node; git push -f", "a deny after an ask"],
-  ["ask", "pkill node; git push", "only an ask"],
+  ["deny", "git reset --hard; git push -f", "a deny after an ask"],
+  ["ask", "git reset --hard; git push", "only an ask"],
 ]);
 
 // Anything the guard has no opinion on must come back silent.
