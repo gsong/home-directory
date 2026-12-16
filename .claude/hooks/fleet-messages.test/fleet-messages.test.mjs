@@ -839,3 +839,105 @@ test("session start asks GitHub only for messages updated in the last 7 days", (
   assert.ok(days > 6.9 && days < 7.1, `since is ${days} days ago`);
   assert.match(field(ghCalls()[0], "query"), /filterBy: \{since: \$since\}/);
 });
+
+// ---------------------------------------------------------------- answers
+
+function answerSetup({ requestFrom = "gsong/personal-finance", requestState = "OPEN" } = {}) {
+  setup();
+  const repo = gitRepo("src/expenses", "git@github.com:gsong/expenses.git");
+  registered(["gsong/personal-finance"]);
+  issue(42, { to: "gsong/expenses", from: requestFrom, state: requestState });
+  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/57\n" });
+  rule(["issue", "close"], {});
+  return repo;
+}
+
+test("send --answers adds an Answers line after From", () => {
+  const repo = answerSetup();
+  const d = draft("a", { to: "gsong/personal-finance", headers: ["Keeps #42 open"], text: "Which card?" });
+  const result = run(["send", "--file", d, "--answers", "42"], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    ghCalls().find(isCreate).stdin,
+    "To: gsong/personal-finance\nFrom: gsong/expenses\nAnswers: #42\n\nWhich card?\n",
+  );
+});
+
+test("an answer that keeps the request open leaves it open", () => {
+  const repo = answerSetup();
+  const d = draft("a", { to: "gsong/personal-finance", headers: ["Keeps #42 open"] });
+  run(["send", "--file", d, "--answers", "42"], { cwd: repo });
+  assert.equal(ghCalls().filter(isClose).length, 0);
+});
+
+test("an answer that closes the request closes it as completed, naming the answer", () => {
+  const repo = answerSetup();
+  const d = draft("a", { to: "gsong/personal-finance", headers: ["Closes #42 on send"] });
+  const result = run(["send", "--file", d, "--answers", "42"], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(ghCalls().find(isClose).args, [
+    "issue", "close", "42", "-R", MESSAGES, "--reason", "completed", "--comment", "Answered in #57",
+  ]);
+});
+
+test("send --answers refuses a draft sent somewhere other than the request's sender", () => {
+  const repo = answerSetup({ requestFrom: "gsong/someone-else" });
+  const d = draft("a", { to: "gsong/personal-finance", headers: ["Keeps #42 open"] });
+  const result = run(["send", "--file", d, "--answers", "42"], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /gsong\/someone-else/);
+  assert.equal(ghCalls().filter(isCreate).length, 0);
+});
+
+test("send --answers needs the draft to say whether it closes or keeps that request", () => {
+  const repo = answerSetup();
+  const missing = run(["send", "--file", draft("a", { to: "gsong/personal-finance" }), "--answers", "42"], { cwd: repo });
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /Closes #42 on send|Keeps #42 open/);
+  const other = run(["send", "--file", draft("b", { to: "gsong/personal-finance", headers: ["Closes #41 on send"] }), "--answers", "42"], { cwd: repo });
+  assert.notEqual(other.status, 0);
+  assert.equal(ghCalls().filter(isCreate).length, 0);
+});
+
+test("a draft that closes a request needs --answers", () => {
+  const repo = answerSetup();
+  const result = run(["send", "--file", draft("a", { to: "gsong/personal-finance", headers: ["Closes #42 on send"] })], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /--answers 42/);
+  assert.equal(ghCalls().filter(isCreate).length, 0);
+});
+
+// --------------------------------------------------------------- withdraw
+
+test("withdraw closes this repo's open message as not planned, with the reason", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  issue(9, { to: "gsong/expenses", from: "gsong/personal-finance" });
+  rule(["issue", "close"], {});
+  const result = run(["withdraw", "9", "--reason", "wrong card"], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(ghCalls().find(isClose).args, [
+    "issue", "close", "9", "-R", MESSAGES, "--reason", "not planned", "--comment", "Withdrawn: wrong card",
+  ]);
+});
+
+test("withdraw refuses a message another repo sent", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  issue(9, { to: "gsong/personal-finance", from: "gsong/expenses" });
+  rule(["issue", "close"], {});
+  const result = run(["withdraw", "9", "--reason", "x"], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.equal(ghCalls().filter(isClose).length, 0);
+});
+
+test("withdraw refuses a message already closed", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  issue(9, { to: "gsong/expenses", from: "gsong/personal-finance", state: "CLOSED" });
+  rule(["issue", "close"], {});
+  const result = run(["withdraw", "9", "--reason", "x"], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /closed/);
+  assert.equal(ghCalls().filter(isClose).length, 0);
+});

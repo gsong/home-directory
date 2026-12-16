@@ -16,16 +16,20 @@
 #
 #   fleet-messages registry        every repo name with its Macs and the date
 #                                  a session last ran there
-#   fleet-messages send [--unregistered] --file DRAFT [--file DRAFT ...]
+#   fleet-messages send [--unregistered] [--answers N] --file DRAFT [--file DRAFT ...]
 #                                  posts each draft as one message from this
 #                                  repo and prints each message's URL
 #   fleet-messages close N --done|--declined --comment TEXT
 #                                  closes message N, addressed to this repo
+#   fleet-messages withdraw N --reason TEXT
+#                                  closes message N, sent by this repo, before
+#                                  it is read
 #
 # A draft is the file the user approved: a title line, header lines, a blank
-# line, then the message text. The only header is "To: <repo name>". The
-# script adds "From:" itself. send refuses a target missing from the registry
-# unless --unregistered is given.
+# line, then the message text. The headers are "To: <repo name>" and, on an
+# answer, "Closes #N on send" or "Keeps #N open". The script adds "From:",
+# and "Answers: #N" for --answers N. send refuses a target missing from the
+# registry unless --unregistered is given.
 #
 # The repo name of the current repo is GitHub's owner/name from origin,
 # lowercased, or with no origin, its parent folder plus its own folder. A
@@ -53,6 +57,7 @@ main() {
 	registry) cmd_registry ;;
 	send) cmd_send "$@" ;;
 	close) cmd_close "$@" ;;
+	withdraw) cmd_withdraw "$@" ;;
 	*) usage ;;
 	esac
 }
@@ -104,15 +109,20 @@ cmd_registry() {
 # a bad draft sends nothing. When a post fails, says which drafts were already
 # sent, so a retry can skip them.
 cmd_send() {
-	local files=() unregistered='' from f i names url sent=() status=0
+	local files=() unregistered='' answers='' closes='' from f i names url sent=() status=0
 	while (($#)); do
 		case $1 in
 		--file) files+=("${2:?--file needs a path}") && shift 2 ;;
+		--answers) answers=${2#\#} && shift 2 ;;
 		--unregistered) unregistered=1 && shift ;;
 		*) die "send: unknown argument $1" ;;
 		esac
 	done
 	((${#files[@]})) || die "send: give at least one --file DRAFT"
+	if [[ -n $answers ]]; then
+		[[ $answers =~ ^[0-9]+$ ]] || die "send: --answers takes the request's issue number"
+		((${#files[@]} == 1)) || die "send: an answer goes to one repo; give one --file with --answers"
+	fi
 	messages_repo_or_fail
 	TMP_ERR=$(mktemp)
 	trap 'rm -f "$TMP_ERR"' EXIT
@@ -120,10 +130,17 @@ cmd_send() {
 	local titles=() bodies=() targets=()
 	for f in "${files[@]}"; do
 		parse_draft "$f"
+		check_answer_line "$f" "$answers"
+		[[ -n $D_CLOSES ]] && closes=$D_CLOSES
 		titles+=("$D_TITLE") targets+=("$D_TO")
-		bodies+=("To: $D_TO"$'\n'"From: $from"$'\n\n'"$D_TEXT")
+		bodies+=("To: $D_TO"$'\n'"From: $from"$'\n'"${answers:+Answers: #$answers$'\n'}"$'\n'"$D_TEXT")
 		LC_ALL=en_US.UTF-8 check_size "$f" "${bodies[${#bodies[@]} - 1]}"
 	done
+	if [[ -n $answers ]]; then
+		load_message "$answers"
+		same_name "$M_FROM" "${targets[0]}" ||
+			die "send: #$answers came from ${M_FROM:-no repo}, so its answer goes To: ${M_FROM:-that repo}, not ${targets[0]}"
+	fi
 	if [[ -z $unregistered ]]; then
 		fetch_registry
 		names=$(registry_names)
@@ -143,6 +160,8 @@ cmd_send() {
 			url=$(grep -E '^https://' <<<"$url" | tail -1)
 			echo "$url"
 			sent+=("${files[$i]} as $url")
+			[[ -n $closes && $M_STATE == OPEN ]] &&
+				close_request "$closes" "${url##*/}"
 			continue
 		fi
 		status=1
@@ -154,6 +173,35 @@ cmd_send() {
 		break
 	done
 	return "$status"
+}
+
+# Closes request N as answered by message ANSWER. The answer is already sent,
+# so a failure here is reported but does not undo it.
+close_request() {
+	gh issue close "$1" -R "$MESSAGES" --reason completed --comment "Answered in #$2" >/dev/null 2>"$TMP_ERR" && return 0
+	echo "fleet-messages: the answer was sent, but closing #$1 failed: $(cat "$TMP_ERR")" >&2
+	return 1
+}
+
+# Withdraws message N, sent by this repo and still open: closes it as not
+# planned with the comment "Withdrawn: REASON".
+cmd_withdraw() {
+	local n='' reason='' repo
+	while (($#)); do
+		case $1 in
+		--reason) reason=${2:-} && shift 2 ;;
+		[0-9]* | \#[0-9]*) n=${1#\#} && shift ;;
+		*) die "withdraw: unknown argument $1" ;;
+		esac
+	done
+	[[ $n =~ ^[0-9]+$ ]] || die "withdraw: give the message's issue number"
+	[[ -n ${reason//[[:space:]]/} ]] || die "withdraw: give --reason"
+	messages_repo_or_fail
+	repo=$(repo_name) || die "withdraw: run this inside the git repo that sent the message"
+	load_message "$n"
+	same_name "$M_FROM" "$repo" || die "withdraw: #$n came from ${M_FROM:-no repo}, not this repo ($repo)"
+	[[ $M_STATE == OPEN ]] || die "withdraw: #$n is already closed"
+	gh issue close "$n" -R "$MESSAGES" --reason 'not planned' --comment "Withdrawn: $reason"
 }
 
 # Closes message N, addressed to this repo, as completed (--done) or not
@@ -179,6 +227,8 @@ cmd_close() {
 	[[ $M_STATE == OPEN ]] || die "close: #$n is already closed"
 	gh issue close "$n" -R "$MESSAGES" --reason "$reason" --comment "$comment"
 }
+
+M_TO='' M_FROM='' M_STATE=''
 
 # Reads message N into M_TO, M_FROM and M_STATE, or fails.
 load_message() {
@@ -208,7 +258,7 @@ parse_draft() {
 	content=$(cat "$file" && printf x)
 	content=${content%x}
 	content=${content//$'\r'/}
-	D_TITLE=${content%%$'\n'*} D_TO='' D_TEXT=''
+	D_TITLE=${content%%$'\n'*} D_TO='' D_TEXT='' D_CLOSES='' D_KEEPS=''
 	[[ $content == *$'\n'* ]] && content=${content#*$'\n'} || content=''
 	[[ -n ${D_TITLE//[[:space:]]/} ]] || die "send: $file has no title on its first line"
 	while [[ -n $content ]]; do
@@ -218,12 +268,27 @@ parse_draft() {
 		case $line in
 		To:*) D_TO=$(trim "${line#To:}") ;;
 		From:*) die "send: $file has a From: line; the script adds it" ;;
+		Closes\ \#*\ on\ send) D_CLOSES=${line#Closes #} D_CLOSES=${D_CLOSES% on send} ;;
+		Keeps\ \#*\ open) D_KEEPS=${line#Keeps #} D_KEEPS=${D_KEEPS% open} ;;
 		*) die "send: $file has a header line it doesn't know: $line" ;;
 		esac
 	done
 	D_TEXT=$content
 	[[ -n $D_TO ]] || die "send: $file has no To: line"
 	[[ -n ${D_TEXT//[[:space:]]/} ]] || die "send: $file has no message text after the blank line"
+}
+
+# Fails unless the draft FILE's "Closes #N on send" or "Keeps #N open" line
+# agrees with ANSWERS, the --answers number, or both are absent.
+check_answer_line() {
+	local file=$1 answers=$2 named=${D_CLOSES:-$D_KEEPS}
+	if [[ -z $answers ]]; then
+		[[ -z $named ]] || die "send: $file answers #$named; send it with --answers $named"
+		return 0
+	fi
+	[[ -n $D_CLOSES && -n $D_KEEPS ]] && die "send: $file both closes and keeps a request; keep one line"
+	[[ $named == "$answers" ]] ||
+		die "send: $file needs the line \"Closes #$answers on send\" or \"Keeps #$answers open\" under To:"
 }
 
 # Fails when BODY is over GitHub's limit for an issue body.
