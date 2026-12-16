@@ -7,7 +7,13 @@
 # Hooks (the event payload arrives on stdin; with no repo file, or outside a
 # git repo, they exit silently):
 #
-#   fleet-messages session-start   pickup when a session starts
+#   fleet-messages session-start   pickup when a session starts, and the
+#                                  registry write for this repo and Mac
+#
+# Subcommands for agents (they fail loudly without the repo file):
+#
+#   fleet-messages registry        every repo name with its Macs and the date
+#                                  a session last ran there
 #
 # The repo name of the current repo is GitHub's owner/name from origin,
 # lowercased, or with no origin, its parent folder plus its own folder. A
@@ -32,6 +38,7 @@ main() {
 	shift
 	case $cmd in
 	session-start) hook_session_start ;;
+	registry) cmd_registry ;;
 	*) usage ;;
 	esac
 }
@@ -46,17 +53,80 @@ usage() {
 # Shows the waiting messages for this repo. Prints one JSON object for Claude
 # Code: a line for the user and headers for the model, or nothing.
 hook_session_start() {
-	local payload cwd repo
+	local payload cwd repo mac
 	payload=$(cat)
 	messages_repo_or_quit
 	cwd=$("$JQ" -r '.cwd // empty' <<<"$payload" 2>/dev/null)
 	[[ -n $cwd ]] && { cd "$cwd" 2>/dev/null || exit 0; }
 	repo=$(repo_name) || exit 0
-	if ! fetch; then
+	mac=$(scutil --get ComputerName 2>/dev/null) || mac=unknown
+	if ! fetch "$repo" "$mac"; then
 		"$JQ" -nc --arg m "Couldn't check messages: $GH_ERROR" '{systemMessage: $m}'
 		exit 0
 	fi
 	pickup_report "$GH_OUT" "$repo" SessionStart
+	register "$repo" "$mac"
+}
+
+# ------------------------------------------------------------- subcommands
+
+# Prints every registry entry: one line per repo name, with each Mac and the
+# date a session last ran there.
+cmd_registry() {
+	messages_repo_or_fail
+	gh_or_fail api graphql -f query="$REGISTRY_QUERY" \
+		-F owner="${MESSAGES%%/*}" -F name="${MESSAGES#*/}" || exit 1
+	"$JQ" -r '
+		[.data.repository.object.entries[]?
+			| .name as $owner | .object.entries[]?
+			| {name: "\($owner)/\(.name)",
+				macs: [.object.entries[]? | "\(.name) \(.object.text // "" | gsub("\\s"; ""))"]}]
+		| sort_by(.name)[]
+		| "\(.name)  \(.macs | join(", "))"
+	' <<<"$GH_OUT"
+}
+
+# ---------------------------------------------------------------- registry
+
+# One file per repo per Mac: registry/<repo name>/<mac>, holding the date a
+# session last ran there. Every repo name has one slash, so entries sit at a
+# fixed depth.
+REGISTRY_QUERY='query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    object(expression: "HEAD:registry") { ... on Tree { entries { name object {
+      ... on Tree { entries { name object {
+        ... on Tree { entries { name object { ... on Blob { text } } } }
+      } } }
+    } } } }
+  }
+}'
+
+# Starts a detached write of today's date to REPO's entry for MAC, unless the
+# entry fetched with the pickup already holds it. At most one commit per repo
+# per Mac per day.
+register() {
+	local repo=$1 mac=$2 entry today
+	today=$(date +%Y-%m-%d)
+	entry=$("$JQ" -r '.data.repository.entry // {} | "\(.oid // "") \(.text // "" | gsub("\\s"; ""))"' <<<"$GH_OUT")
+	[[ ${entry#* } == "$today" ]] && return 0
+	registry_write "$repo" "$mac" "$today" "${entry%% *}" </dev/null >/dev/null 2>&1 &
+}
+
+# Writes DATE to REPO's entry for MAC, replacing the blob SHA when there is
+# one. When GitHub rejects the write because the file or branch moved under
+# it, fetches the new sha and tries again. Any other failure ends quietly; the
+# next session tries again.
+registry_write() {
+	local repo=$1 mac=$2 date=$3 sha=$4 path content err args
+	path="repos/$MESSAGES/contents/registry/$repo/$mac"
+	content=$(printf '%s\n' "$date" | base64)
+	for _ in 1 2 3; do
+		args=(api -X PUT "$path" -f message="registry: $repo on $mac" -f content="$content")
+		[[ -n $sha ]] && args+=(-f sha="$sha")
+		err=$(gh "${args[@]}" 2>&1 >/dev/null) && return 0
+		[[ $err == *"HTTP 409"* || $err == *"HTTP 422"* ]] || return 0
+		sha=$(gh api "$path" --jq .sha 2>/dev/null) || sha=''
+	done
 }
 
 # ------------------------------------------------------------ repo names
@@ -93,6 +163,24 @@ messages_repo_or_quit() {
 	MESSAGES=$(messages_repo) || exit 0
 }
 
+# Sets MESSAGES, or fails with a note on where the name comes from.
+# Subcommands use this.
+messages_repo_or_fail() {
+	MESSAGES=$(messages_repo) && return 0
+	echo "fleet-messages: ~/.config/fleet-messages/repo is missing or empty. bin/fleet-sync in mac-fleet writes it." >&2
+	exit 1
+}
+
+# Runs gh with ARGS. Sets GH_OUT to its output, or prints its error and fails.
+gh_or_fail() {
+	local err status=0
+	err=$(mktemp)
+	GH_OUT=$(gh "$@" 2>"$err") || status=$?
+	((status)) && { echo "fleet-messages: gh failed: $(cat "$err")" >&2; }
+	rm -f "$err"
+	return "$status"
+}
+
 messages_repo() {
 	local name
 	[[ -f $CONFIG ]] || return 1
@@ -107,9 +195,10 @@ GH_ERROR=
 # The single request every pickup makes: open messages with their bodies, and
 # messages closed in the last 7 days with their closing comments. GitHub's
 # `since` filters on the last update, which closing counts as, so the closed
-# list stays short however many closed messages pile up. Sets GH_OUT to the
-# response, or GH_ERROR to why there is none.
-QUERY='query($owner: String!, $name: String!, $since: DateTime!) {
+# list stays short however many closed messages pile up. It also gets REPO's
+# registry entry for MAC. Sets GH_OUT to the response, or GH_ERROR to why
+# there is none.
+QUERY='query($owner: String!, $name: String!, $since: DateTime!, $entry: String!) {
   repository(owner: $owner, name: $name) {
     open: issues(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: ASC}) {
       nodes { number title body }
@@ -117,6 +206,7 @@ QUERY='query($owner: String!, $name: String!, $since: DateTime!) {
     closed: issues(states: CLOSED, first: 100, filterBy: {since: $since}, orderBy: {field: UPDATED_AT, direction: DESC}) {
       nodes { number title body closedAt stateReason comments(last: 1) { nodes { body } } }
     }
+    entry: object(expression: $entry) { ... on Blob { oid text } }
   }
 }'
 
@@ -124,7 +214,8 @@ fetch() {
 	local since
 	since=$(date -u -v-7d +%Y-%m-%dT%H:%M:%SZ)
 	gh_with_timeout api graphql -f query="$QUERY" \
-		-F owner="${MESSAGES%%/*}" -F name="${MESSAGES#*/}" -f since="$since"
+		-F owner="${MESSAGES%%/*}" -F name="${MESSAGES#*/}" -f since="$since" \
+		-f entry="HEAD:registry/$1/$2"
 }
 
 # Runs gh with ARGS, giving up after TIMEOUT seconds. Sets GH_OUT to gh's

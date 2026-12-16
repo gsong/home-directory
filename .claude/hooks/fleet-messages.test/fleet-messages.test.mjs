@@ -411,3 +411,169 @@ test("a GitHub that doesn't answer in time is reported, and the hook still ends"
     systemMessage: "Couldn't check messages: GitHub did not answer within 2 s",
   });
 });
+
+// --------------------------------------------------------------- registry
+
+// Waits up to 5 s for the background registry write to log a call that
+// matches TEST.
+async function waitForCall(test, ms = 5000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const call = ghCalls().find(test);
+    if (call) return call;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return undefined;
+}
+
+const isPut = (c) => c.args.includes("PUT");
+
+function field(call, name) {
+  const arg = call.args.find((a) => a.startsWith(`${name}=`));
+  return arg === undefined ? undefined : arg.slice(name.length + 1);
+}
+
+test("session start records the repo and Mac in the registry with today's date", async () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({});
+  rule("PUT", { stdout: "{}" });
+  hook("SessionStart", repo);
+  const put = await waitForCall(isPut);
+  assert.ok(put, "no registry write");
+  assert.ok(put.args.includes("repos/owner/messages/contents/registry/gsong/ccmcp/silver"));
+  assert.equal(Buffer.from(field(put, "content"), "base64").toString().trim(), TODAY);
+  assert.equal(field(put, "sha"), undefined, "a new file has no sha");
+});
+
+test("session start asks for this repo's registry entry in its one request", () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({ entry: { oid: "abc", text: `${TODAY}\n` } });
+  hook("SessionStart", repo);
+  const [call] = ghCalls();
+  assert.equal(field(call, "entry"), "HEAD:registry/gsong/ccmcp/silver");
+});
+
+test("an entry already dated today is not written again", async () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({ entry: { oid: "abc", text: `${TODAY}\n` } });
+  rule("PUT", { stdout: "{}" });
+  hook("SessionStart", repo);
+  assert.equal(await waitForCall(isPut, 1500), undefined);
+});
+
+test("an older entry is updated in place", async () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({ entry: { oid: "abc123", text: "2020-01-01\n" } });
+  rule("PUT", { stdout: "{}" });
+  hook("SessionStart", repo);
+  const put = await waitForCall(isPut);
+  assert.equal(field(put, "sha"), "abc123");
+});
+
+test("the registry write does not hold up the session start", async () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({});
+  rule("PUT", { stdout: "{}", sleep: 3 });
+  const started = Date.now();
+  hook("SessionStart", repo);
+  assert.ok(Date.now() - started < 2000, "session start waited for the write");
+  assert.ok(await waitForCall(isPut));
+});
+
+test("a write rejected because the branch moved is retried with the new sha", async () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({});
+  rule("PUT", { once: true, stderr: "gh: is at 9f but expected 1a (HTTP 409)\n", exit: 1 });
+  rule("PUT", { stdout: "{}" });
+  rule(["repos/owner/messages/contents/registry/gsong/ccmcp/silver"], { stdout: "newsha\n" });
+  hook("SessionStart", repo);
+  const until = Date.now() + 5000;
+  while (ghCalls().filter(isPut).length < 2 && Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  const puts = ghCalls().filter(isPut);
+  assert.equal(puts.length, 2);
+  assert.equal(field(puts[1], "sha"), "newsha");
+});
+
+test("any other failed write is silent and not retried", async () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({ open: [{ number: 1, title: "a", body: body({ to: "gsong/ccmcp" }) }] });
+  rule("PUT", { stderr: "gh: Server Error (HTTP 500)\n", exit: 1 });
+  const out = hook("SessionStart", repo);
+  assert.equal(out.systemMessage, "1 message waiting");
+  await waitForCall(isPut);
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(ghCalls().filter(isPut).length, 1);
+});
+
+test("a failed check writes no registry entry", async () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  rule(["api", "graphql"], { stderr: "error connecting to api.github.com\n", exit: 1 });
+  rule("PUT", { stdout: "{}" });
+  hook("SessionStart", repo);
+  assert.equal(await waitForCall(isPut, 1000), undefined);
+});
+
+function registryTree(entries) {
+  // entries: { "gsong/expenses": { grey: "2026-12-15", silver: "2026-12-01" } }
+  const owners = {};
+  for (const [name, macs] of Object.entries(entries)) {
+    const [owner, repo] = name.split("/");
+    (owners[owner] ??= {})[repo] = macs;
+  }
+  return JSON.stringify({
+    data: {
+      repository: {
+        object: {
+          entries: Object.entries(owners).map(([owner, repos]) => ({
+            name: owner,
+            object: {
+              entries: Object.entries(repos).map(([repo, macs]) => ({
+                name: repo,
+                object: {
+                  entries: Object.entries(macs).map(([mac, date]) => ({
+                    name: mac,
+                    object: { text: `${date}\n` },
+                  })),
+                },
+              })),
+            },
+          })),
+        },
+      },
+    },
+  });
+}
+
+test("registry lists every repo name with its Macs and last-seen dates in one request", () => {
+  setup();
+  rule(["api", "graphql"], {
+    stdout: registryTree({
+      "gsong/expenses": { grey: "2026-12-15", silver: "2026-12-01" },
+      "experiments/insurance-review": { silver: "2026-11-30" },
+    }),
+  });
+  const result = run("registry");
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    result.stdout,
+    "experiments/insurance-review  silver 2026-11-30\ngsong/expenses  grey 2026-12-15, silver 2026-12-01\n",
+  );
+  assert.equal(ghCalls().length, 1);
+});
+
+test("registry fails loudly without the messages repo file", () => {
+  setup({ messagesRepo: null });
+  const result = run("registry");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /~\/\.config\/fleet-messages\/repo/);
+});
