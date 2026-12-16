@@ -7,6 +7,9 @@
 # Hooks (the event payload arrives on stdin; with no repo file, or outside a
 # git repo, they exit silently):
 #
+#   fleet-messages check           pickup in an open session, after each
+#                                  prompt and tool call: only what arrived
+#                                  since the session last looked
 #   fleet-messages session-start   pickup when a session starts: waiting
 #                                  messages, and this repo's sent messages
 #                                  closed in the last 7 days; then the
@@ -54,6 +57,7 @@ main() {
 	shift
 	case $cmd in
 	session-start) hook_session_start ;;
+	check) hook_check ;;
 	registry) cmd_registry ;;
 	send) cmd_send "$@" ;;
 	close) cmd_close "$@" ;;
@@ -69,23 +73,96 @@ usage() {
 
 # ------------------------------------------------------------------- hooks
 
-# Shows the waiting messages for this repo. Prints one JSON object for Claude
-# Code: a line for the user and headers for the model, or nothing.
+# Shows the waiting messages and recent closures for this repo. Prints one
+# JSON object for Claude Code: a line for the user and headers for the model,
+# or nothing. Always asks GitHub, then refreshes the cache and seeds this
+# session's list of items shown.
 hook_session_start() {
-	local payload cwd repo mac report
-	payload=$(cat)
+	local repo mac report ids
+	read_payload
 	messages_repo_or_quit
-	cwd=$("$JQ" -r '.cwd // empty' <<<"$payload" 2>/dev/null)
-	[[ -n $cwd ]] && { cd "$cwd" 2>/dev/null || exit 0; }
 	repo=$(repo_name) || exit 0
 	mac=$(scutil --get ComputerName 2>/dev/null) || mac=unknown
 	if ! fetch "$repo" "$mac"; then
 		"$JQ" -nc --arg m "Couldn't check messages: $GH_ERROR" '{systemMessage: $m}'
 		exit 0
 	fi
-	{ read -r report; read -r _; } < <(pickup_report "$repo" SessionStart start)
+	save_cache
+	{ read -r report; read -r ids; } < <(pickup_report "$repo" "$P_EVENT" start)
 	[[ -n $report ]] && echo "$report"
+	record_shown "$ids"
 	register "$repo" "$mac"
+}
+
+# Shows only what arrived since this session last looked. Runs after every
+# prompt and tool call, so with a cache under a minute old it reads local
+# files only. A failed refresh is silent; the next check tries again.
+hook_check() {
+	local repo mac report ids now age
+	read_payload
+	messages_repo_or_quit
+	repo=$(repo_name) || exit 0
+	now=${EPOCHSECONDS:-$(date +%s)}
+	age=$((now - $(stat -f %m "$CACHE_FILE" 2>/dev/null || echo 0)))
+	if ((age < CACHE_SECONDS)); then
+		GH_OUT=$(<"$CACHE_FILE")
+		SINCE=$(date -u -v-7d +%Y-%m-%dT%H:%M:%SZ)
+	else
+		mac=$(scutil --get ComputerName 2>/dev/null) || mac=unknown
+		fetch "$repo" "$mac" || exit 0
+		save_cache
+		find "$SESSIONS" -type f -mtime +7 -delete 2>/dev/null
+	fi
+	{ read -r report; read -r ids; } < <(pickup_report "$repo" "$P_EVENT" check "$(shown_ids)")
+	[[ -n $report ]] && echo "$report"
+	record_shown "$ids"
+}
+
+# Reads the hook payload on stdin into P_SESSION, P_EVENT and P_CWD, then
+# moves to P_CWD. A session id that isn't a plain name is dropped, so it
+# can't steer a state file's path.
+read_payload() {
+	local fields
+	fields=$("$JQ" -r '[.session_id // "", .hook_event_name // "", .cwd // ""] | join("\u001f")' 2>/dev/null)
+	IFS=$'\x1f' read -r P_SESSION P_EVENT P_CWD <<<"$fields"
+	[[ $P_SESSION =~ ^[A-Za-z0-9_-]+$ ]] || P_SESSION=''
+	[[ -n $P_CWD ]] && { cd "$P_CWD" 2>/dev/null || exit 0; }
+	return 0
+}
+
+# ------------------------------------------------------- cache and state
+
+# One cache per Mac serves every repo and every ccp profile, since each hook
+# filters the response on To: and From: for its own repo.
+CACHE_DIR=~/.cache/fleet-messages
+CACHE_FILE=$CACHE_DIR/cache.json
+CACHE_SECONDS=60
+SESSIONS=$CACHE_DIR/sessions
+
+# Writes GH_OUT to the cache through a temp file and a rename, so a hook
+# reading at the same time sees the old file or the new one, never half.
+save_cache() {
+	local tmp
+	mkdir -p "$CACHE_DIR" && tmp=$(mktemp "$CACHE_DIR/cache.XXXXXX") || return 0
+	{ printf '%s\n' "$GH_OUT" >"$tmp" && mv -f "$tmp" "$CACHE_FILE"; } || rm -f "$tmp"
+}
+
+# Prints the ids this session has shown, space-separated, such as "w12 c4".
+shown_ids() {
+	[[ -n $P_SESSION && -f $SESSIONS/$P_SESSION ]] || return 0
+	tr '\n' ' ' <"$SESSIONS/$P_SESSION"
+}
+
+# Adds IDS to this session's state file, writing only when one is new.
+record_shown() {
+	local id shown add=''
+	[[ -n $P_SESSION && -n $1 ]] || return 0
+	shown=" $(shown_ids) "
+	for id in $1; do
+		[[ $shown == *" $id "* ]] || add+=$id$'\n'
+	done
+	[[ -n $add ]] || return 0
+	mkdir -p "$SESSIONS" && printf '%s' "$add" >>"$SESSIONS/$P_SESSION"
 }
 
 # ------------------------------------------------------------- subcommands
@@ -481,14 +558,14 @@ gh_with_timeout() {
 
 # Builds the hook output from the pickup response in GH_OUT, for REPO and
 # EVENT. MODE "start" shows everything; "check" shows only items whose ids
-# are not in SHOWN, a JSON array such as ["w12","c4"]. Prints the hook's
+# are not in SHOWN, a space-separated list such as "w12 c4". Prints the hook's
 # JSON on the first line, or an empty line when there is nothing to show,
 # then every id that applies to REPO now: "w" for a waiting message, "c" for
 # a closure of a message REPO sent.
 pickup_report() {
-	local repo=$1 event=$2 mode=$3 shown=${4:-[]}
+	local repo=$1 event=$2 mode=$3 shown=${4:-}
 	"$JQ" -r --arg repo "$repo" --arg event "$event" --arg mode "$mode" \
-		--arg messages "$MESSAGES" --arg since "$SINCE" --argjson shown "$shown" '
+		--arg messages "$MESSAGES" --arg since "$SINCE" --arg shown "$shown" '
 		def headers:
 			(.body // "") | gsub("\r"; "") | split("\n")
 			| (index("") // length) as $end | .[:$end]
@@ -496,7 +573,7 @@ pickup_report() {
 			| map({(.k | ascii_downcase): .v}) | add // {};
 		def is($name): (. // "" | ascii_downcase) == ($name | ascii_downcase);
 		def count($n; $word): "\($n) \($word)\(if $n == 1 then "" else "s" end)";
-		def new: (.id as $id | $shown | index($id)) == null;
+		def new: (.id as $id | $shown | split(" ") | index($id)) == null;
 		def waiting_line:
 			"- #\(.number) \"\(.title)\" from \(.h.from // "an unknown repo")"
 			+ (if .h.answers then ", answers \(.h.answers)" else "" end)

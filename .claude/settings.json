@@ -82,6 +82,26 @@
             "command": "$HOME/.claude/hooks/format.sh"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/fleet-messages check",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/fleet-messages check",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
