@@ -420,7 +420,12 @@ register() {
 	today=$(date +%Y-%m-%d)
 	entry=$("$JQ" -r '.data.repository.entry // {} | "\(.oid // "") \(.text // "" | gsub("\\s"; ""))"' <<<"$GH_OUT")
 	[[ ${entry#* } == "$today" ]] && return 0
-	registry_write "$repo" "$mac" "$today" "${entry%% *}" </dev/null >/dev/null 2>&1 &
+	# Ignoring SIGHUP lets the write outlive a terminal that closes as soon as
+	# the hook ends, such as a Rex pane; gh inherits the ignore.
+	(
+		trap '' HUP
+		registry_write "$repo" "$mac" "$today" "${entry%% *}"
+	) </dev/null >/dev/null 2>&1 &
 }
 
 # Writes DATE to REPO's entry for MAC, replacing the blob SHA when there is
