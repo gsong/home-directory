@@ -491,7 +491,7 @@ test("a write rejected because the branch moved is retried with the new sha", as
   respond({});
   rule("PUT", { once: true, stderr: "gh: is at 9f but expected 1a (HTTP 409)\n", exit: 1 });
   rule("PUT", { stdout: "{}" });
-  rule(["repos/owner/messages/contents/registry/gsong/ccmcp/silver"], { stdout: "newsha\n" });
+  rule(["repos/owner/messages/contents/registry/gsong/ccmcp/silver"], { stdout: "newsha 2020-01-01\n" });
   hook("SessionStart", repo);
   const until = Date.now() + 5000;
   while (ghCalls().filter(isPut).length < 2 && Date.now() < until) {
@@ -1079,4 +1079,50 @@ test("a session id with a path in it is ignored", () => {
   respond({ open: [waitingFor("gsong/ccmcp", 1)] });
   hook("SessionStart", repo, { session_id: "../../escape" });
   assert.ok(!existsSync(join(work, "home/.cache/escape")));
+});
+
+// ------------------------------------------------------- review follow-ups
+
+test("a retry finds today's date already written and stops", async () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({});
+  rule("PUT", { stderr: "gh: is at 9f but expected 1a (HTTP 409)\n", exit: 1 });
+  rule(["repos/owner/messages/contents/registry/gsong/ccmcp/silver"], { stdout: `newsha ${TODAY}\n` });
+  hook("SessionStart", repo);
+  await waitForCall((c) => !isPut(c) && c.args.includes("repos/owner/messages/contents/registry/gsong/ccmcp/silver"));
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(ghCalls().filter(isPut).length, 1);
+});
+
+test("a Mac name with a space is written to a URL-safe path", async () => {
+  setup();
+  writeFileSync(join(work, "bin/scutil"), "#!/bin/sh\necho \"Grey's Mac\"\n", { mode: 0o755 });
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({});
+  rule("PUT", { stdout: "{}" });
+  hook("SessionStart", repo);
+  const put = await waitForCall(isPut);
+  assert.ok(put.args.includes("repos/owner/messages/contents/registry/gsong/ccmcp/Grey%27s%20Mac"), put.args.join(" "));
+});
+
+test("session start tells the model how many sent messages are still open, even with nothing else", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  respond({ open: [{ number: 9, title: "a", body: body({ to: "gsong/x", from: "gsong/personal-finance" }) }] });
+  const out = hook("SessionStart", repo);
+  assert.equal(out.systemMessage, undefined, "the user sees nothing");
+  assert.match(out.hookSpecificOutput.additionalContext, /1 message this repo sent is still open/);
+});
+
+test("a mid-session notice asks for a mention at the end of the reply only", () => {
+  setup();
+  const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
+  respond({});
+  hook("SessionStart", repo);
+  respondNow({ open: [waitingFor("gsong/ccmcp", 2)] });
+  expireCache();
+  const ctx = hook("PostToolUse", repo).hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(ctx, /first reply/);
+  assert.match(ctx, /end of your reply/);
 });
