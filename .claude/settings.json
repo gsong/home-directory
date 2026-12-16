@@ -93,6 +93,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.claude/hooks/fleet-messages session-start",
+            "timeout": 5
+          }
+        ]
       }
     ]
   },
