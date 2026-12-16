@@ -202,6 +202,12 @@ states and execution failures.
     *   Run `gwscli <app> <tool> --schema` to print the full JSON schema /
         response structure and field definitions without executing a backend
         call.
+*   **Read/Write Annotations**: Each command reports a `readOnlyHint`
+    annotation. A command reads when `readOnlyHint` is `true` and writes
+    otherwise. The annotation appears in `--help`, and
+    `gwscli commands [app...]` prints every command with its annotations as
+    JSON. The annotations are information only; they don't replace Workspace
+    approvals.
 *   **Output Configuration Flags**: Some commands provide flags that customize
     the response payload (such as `--excludeContentSnippets` or export format
     options). Consult `gwscli <app> <tool> --help` for available options.
