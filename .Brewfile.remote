@@ -44,6 +44,9 @@ brew "tailscale"               # tailscaled as a LaunchDaemon, so SSH works befo
 # Documents
 brew "poppler"                 # pdftotext and pdftoppm, for Claude reading PDFs
 
+# Monitoring
+brew "macmon"                  # mac-temperature.sh sends its CPU and GPU temperature to Home Assistant
+
 # Local AI
 brew "ollama"                  # Serves Clef to the Clef hook, in containers too
 
