@@ -8,7 +8,7 @@ set -uo pipefail
 
 BIN=$(cd "$(dirname "$0")/.." && pwd)
 FAILS=0
-TOOLS=(brew-install brew mise uv-install npx npm pnpm claude cc-prune)
+TOOLS=(brew-install brew mise uv-install npx npm pnpm nvim claude cc-prune)
 
 main() {
 	test_every_step_runs_in_order
@@ -19,6 +19,7 @@ main() {
 	test_failed_uv_prune_with_no_uv_running_fails
 	test_unused_npx_folders_are_deleted
 	test_changes_in_home_directory_are_named
+	test_nvim_step_syncs_plugins
 	if ((FAILS)); then
 		echo "$FAILS failed"
 		exit 1
@@ -33,7 +34,7 @@ test_every_step_runs_in_order() {
 	expect_out '^update-all: ok$'
 	local calls
 	calls=$(cut -d' ' -f1 "$T/log" | uniq | paste -sd' ' -)
-	[[ $calls == 'brew-install brew mise uv-install mise npx npm pnpm claude cc-prune' ]] ||
+	[[ $calls == 'brew-install brew mise uv-install mise npx npm pnpm nvim claude cc-prune' ]] ||
 		fail "calls ran as: $calls"
 }
 
@@ -91,6 +92,13 @@ test_changes_in_home_directory_are_named() {
 	run_update pnpm
 	expect_out '^update-all: ~/.home-directory has changes to commit:$'
 	expect_out '^new-skill.md$'
+}
+
+test_nvim_step_syncs_plugins() {
+	setup
+	run_update nvim
+	expect_status 0
+	expect_log '^nvim --headless \+Lazy! sync \+qa$'
 }
 
 setup() {
