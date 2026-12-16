@@ -727,3 +727,115 @@ test("send fails loudly without the messages repo file", () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /~\/\.config\/fleet-messages\/repo/);
 });
+
+// ------------------------------------------------------------------ close
+
+function issue(number, { to, from = "gsong/sender", state = "OPEN" }) {
+  rule(["issue", "view", String(number)], {
+    stdout: JSON.stringify({ body: body({ to, from }), state }),
+  });
+}
+
+const isClose = (c) => c.args[0] === "issue" && c.args[1] === "close";
+
+test("close --done closes a message to this repo as completed with its comment", () => {
+  setup();
+  const repo = gitRepo("src/expenses", "git@github.com:gsong/expenses.git");
+  issue(5, { to: "gsong/expenses" });
+  rule(["issue", "close"], {});
+  const result = run(["close", "5", "--done", "--comment", "Filed the charge."], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+  const close = ghCalls().find(isClose);
+  assert.deepEqual(close.args, ["issue", "close", "5", "-R", MESSAGES, "--reason", "completed", "--comment", "Filed the charge."]);
+});
+
+test("close --declined closes a message as not planned with the reason", () => {
+  setup();
+  const repo = gitRepo("src/expenses", "git@github.com:gsong/expenses.git");
+  issue(5, { to: "gsong/expenses" });
+  rule(["issue", "close"], {});
+  const result = run(["close", "5", "--declined", "--comment", "Already filed."], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+  const close = ghCalls().find(isClose);
+  assert.equal(close.args[close.args.indexOf("--reason") + 1], "not planned");
+});
+
+test("close refuses a message addressed to another repo", () => {
+  setup();
+  const repo = gitRepo("src/expenses", "git@github.com:gsong/expenses.git");
+  issue(5, { to: "gsong/other" });
+  rule(["issue", "close"], {});
+  const result = run(["close", "5", "--done", "--comment", "x"], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /gsong\/other/);
+  assert.equal(ghCalls().filter(isClose).length, 0);
+});
+
+test("close needs --done or --declined, and a comment", () => {
+  setup();
+  const repo = gitRepo("src/expenses", "git@github.com:gsong/expenses.git");
+  issue(5, { to: "gsong/expenses" });
+  rule(["issue", "close"], {});
+  assert.notEqual(run(["close", "5", "--comment", "x"], { cwd: repo }).status, 0);
+  assert.notEqual(run(["close", "5", "--done"], { cwd: repo }).status, 0);
+  assert.equal(ghCalls().filter(isClose).length, 0);
+});
+
+// ------------------------------------------------------------ sender view
+
+test("session start shows this repo's recent closures with their comments", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  respond({
+    open: [
+      { number: 9, title: "Still waiting", body: body({ to: "gsong/expenses", from: "gsong/personal-finance" }) },
+      { number: 10, title: "For me", body: body({ to: "gsong/personal-finance" }) },
+    ],
+    closed: [
+      { number: 4, title: "Amex cleared", body: body({ to: "gsong/expenses", from: "gsong/personal-finance" }), comment: "Filed the charge." },
+      { number: 3, title: "Someone else's", body: body({ to: "gsong/x", from: "gsong/y" }), comment: "Done." },
+    ],
+  });
+  const out = hook("SessionStart", repo);
+  assert.equal(out.systemMessage, "1 message waiting · 1 answered");
+  const ctx = out.hookSpecificOutput.additionalContext;
+  assert.match(ctx, /#4 "Amex cleared" to gsong\/expenses, done: Filed the charge\./);
+  assert.doesNotMatch(ctx, /#3/);
+  assert.match(ctx, /1 message this repo sent is still open/);
+});
+
+test("closures alone still show a line to the user", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  respond({
+    closed: [
+      { number: 4, title: "a", body: body({ to: "gsong/expenses", from: "gsong/personal-finance" }), comment: "ok", stateReason: "NOT_PLANNED" },
+    ],
+  });
+  const out = hook("SessionStart", repo);
+  assert.equal(out.systemMessage, "1 answered");
+  assert.match(out.hookSpecificOutput.additionalContext, /#4 "a" to gsong\/expenses, declined: ok/);
+});
+
+test("closures older than 7 days and withdrawn messages are left out", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  respond({
+    closed: [
+      { number: 4, title: "old", body: body({ to: "gsong/x", from: "gsong/personal-finance" }), comment: "ok", closedAt: "2020-01-01T00:00:00Z" },
+      { number: 5, title: "pulled back", body: body({ to: "gsong/x", from: "gsong/personal-finance" }), comment: "Withdrawn: wrong card", stateReason: "NOT_PLANNED" },
+    ],
+  });
+  assert.equal(hook("SessionStart", repo), null);
+});
+
+test("session start asks GitHub only for messages updated in the last 7 days", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  respond({});
+  hook("SessionStart", repo);
+  const since = Date.parse(field(ghCalls()[0], "since"));
+  const days = (Date.now() - since) / 86400000;
+  assert.ok(days > 6.9 && days < 7.1, `since is ${days} days ago`);
+  assert.match(field(ghCalls()[0], "query"), /filterBy: \{since: \$since\}/);
+});
