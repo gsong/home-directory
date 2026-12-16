@@ -577,3 +577,153 @@ test("registry fails loudly without the messages repo file", () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /~\/\.config\/fleet-messages\/repo/);
 });
+
+// ------------------------------------------------------------------- send
+
+function draft(name, { title = "Amex charge of $84.20 has cleared", to = "gsong/expenses", headers = [], text = "The charge cleared on 2026-12-10." } = {}) {
+  const path = join(work, name);
+  writeFileSync(path, [title, `To: ${to}`, ...headers, "", text, ""].join("\n"));
+  return path;
+}
+
+function registered(names) {
+  rule(["api", "graphql"], {
+    stdout: registryTree(Object.fromEntries(names.map((n) => [n, { silver: TODAY }]))),
+  });
+}
+
+const isCreate = (c) => c.args[0] === "issue" && c.args[1] === "create";
+
+test("send posts a draft as one issue from this repo and prints its URL", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/expenses"]);
+  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/7\n" });
+  const result = run(["send", "--file", draft("d1")], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "https://github.com/owner/messages/issues/7");
+  const [create] = ghCalls().filter(isCreate);
+  assert.ok(create.args.includes("owner/messages"));
+  assert.equal(create.args[create.args.indexOf("--title") + 1], "Amex charge of $84.20 has cleared");
+  assert.equal(
+    create.stdin,
+    "To: gsong/expenses\nFrom: gsong/personal-finance\n\nThe charge cleared on 2026-12-10.\n",
+  );
+});
+
+test("send refuses outside a git repo", () => {
+  setup();
+  const dir = join(work, "plain");
+  mkdirSync(dir);
+  registered(["gsong/expenses"]);
+  const result = run(["send", "--file", draft("d1")], { cwd: dir });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /git repo/);
+  assert.equal(ghCalls().filter(isCreate).length, 0);
+});
+
+test("send refuses a body over 65,536 characters and says to shorten or split it", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/expenses"]);
+  const result = run(["send", "--file", draft("d1", { text: "é".repeat(65536) })], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /65,536/);
+  assert.match(result.stderr, /shorten|split/);
+  assert.equal(ghCalls().filter(isCreate).length, 0);
+});
+
+test("send accepts a body of exactly 65,536 characters", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/expenses"]);
+  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/7\n" });
+  const headers = "To: gsong/expenses\nFrom: gsong/personal-finance\n\n";
+  const text = "é".repeat(65536 - headers.length - 1);
+  const result = run(["send", "--file", draft("d1", { text })], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("send refuses a target missing from the registry and lists the registered names", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/expenses", "gsong/ccmcp"]);
+  const result = run(["send", "--file", draft("d1", { to: "gsong/expense" })], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /gsong\/expense is not in the registry/);
+  assert.match(result.stderr, /gsong\/ccmcp/);
+  assert.match(result.stderr, /gsong\/expenses/);
+  assert.equal(ghCalls().filter(isCreate).length, 0);
+});
+
+test("send --unregistered sends to a name missing from the registry", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/ccmcp"]);
+  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/8\n" });
+  const result = run(["send", "--unregistered", "--file", draft("d1", { to: "gsong/new-repo" })], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(ghCalls().find(isCreate).stdin, /^To: gsong\/new-repo\n/);
+});
+
+test("send matches registry names without regard to case", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/expenses"]);
+  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/7\n" });
+  const result = run(["send", "--file", draft("d1", { to: "GSong/Expenses" })], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("send refuses a draft that names its own sender", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/expenses"]);
+  const result = run(["send", "--file", draft("d1", { headers: ["From: gsong/other"] })], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /From:/);
+});
+
+test("send posts several drafts as one issue each and prints every URL", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/expenses", "gsong/ccmcp"]);
+  rule(["issue", "create"], { once: true, stdout: "https://github.com/owner/messages/issues/7\n" });
+  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/8\n" });
+  const result = run(["send", "--file", draft("d1"), "--file", draft("d2", { to: "gsong/ccmcp" })], { cwd: repo });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "https://github.com/owner/messages/issues/7\nhttps://github.com/owner/messages/issues/8\n");
+  assert.equal(ghCalls().filter((c) => c.args[0] === "api").length, 1, "one registry request for all drafts");
+});
+
+test("when one of several sends fails, send says which were already sent", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/expenses", "gsong/ccmcp"]);
+  rule(["issue", "create"], { once: true, stdout: "https://github.com/owner/messages/issues/7\n" });
+  rule(["issue", "create"], { stderr: "HTTP 502\n", exit: 1 });
+  const d1 = draft("d1");
+  const d2 = draft("d2", { to: "gsong/ccmcp" });
+  const result = run(["send", "--file", d1, "--file", d2], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, new RegExp(`Already sent: ${d1} as https://github.com/owner/messages/issues/7`));
+  assert.match(result.stderr, new RegExp(`Not sent: ${d2}`));
+});
+
+test("send checks every draft before posting any", () => {
+  setup();
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  registered(["gsong/expenses"]);
+  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/7\n" });
+  const result = run(["send", "--file", draft("d1"), "--file", draft("d2", { to: "gsong/unknown" })], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.equal(ghCalls().filter(isCreate).length, 0);
+});
+
+test("send fails loudly without the messages repo file", () => {
+  setup({ messagesRepo: null });
+  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const result = run(["send", "--file", draft("d1")], { cwd: repo });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /~\/\.config\/fleet-messages\/repo/);
+});

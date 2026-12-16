@@ -14,6 +14,14 @@
 #
 #   fleet-messages registry        every repo name with its Macs and the date
 #                                  a session last ran there
+#   fleet-messages send [--unregistered] --file DRAFT [--file DRAFT ...]
+#                                  posts each draft as one message from this
+#                                  repo and prints each message's URL
+#
+# A draft is the file the user approved: a title line, header lines, a blank
+# line, then the message text. The only header is "To: <repo name>". The
+# script adds "From:" itself. send refuses a target missing from the registry
+# unless --unregistered is given.
 #
 # The repo name of the current repo is GitHub's owner/name from origin,
 # lowercased, or with no origin, its parent folder plus its own folder. A
@@ -39,6 +47,7 @@ main() {
 	case $cmd in
 	session-start) hook_session_start ;;
 	registry) cmd_registry ;;
+	send) cmd_send "$@" ;;
 	*) usage ;;
 	esac
 }
@@ -74,8 +83,7 @@ hook_session_start() {
 # date a session last ran there.
 cmd_registry() {
 	messages_repo_or_fail
-	gh_or_fail api graphql -f query="$REGISTRY_QUERY" \
-		-F owner="${MESSAGES%%/*}" -F name="${MESSAGES#*/}" || exit 1
+	fetch_registry
 	"$JQ" -r '
 		[.data.repository.object.entries[]?
 			| .name as $owner | .object.entries[]?
@@ -84,6 +92,110 @@ cmd_registry() {
 		| sort_by(.name)[]
 		| "\(.name)  \(.macs | join(", "))"
 	' <<<"$GH_OUT"
+}
+
+# Posts each draft as one message. Checks every draft before posting any, so
+# a bad draft sends nothing. When a post fails, says which drafts were already
+# sent, so a retry can skip them.
+cmd_send() {
+	local files=() unregistered='' from f i names url sent=() status=0
+	while (($#)); do
+		case $1 in
+		--file) files+=("${2:?--file needs a path}") && shift 2 ;;
+		--unregistered) unregistered=1 && shift ;;
+		*) die "send: unknown argument $1" ;;
+		esac
+	done
+	((${#files[@]})) || die "send: give at least one --file DRAFT"
+	messages_repo_or_fail
+	TMP_ERR=$(mktemp)
+	trap 'rm -f "$TMP_ERR"' EXIT
+	from=$(repo_name) || die "send: run this inside a git repo; its repo name becomes the From: line"
+	local titles=() bodies=() targets=()
+	for f in "${files[@]}"; do
+		parse_draft "$f"
+		titles+=("$D_TITLE") targets+=("$D_TO")
+		bodies+=("To: $D_TO"$'\n'"From: $from"$'\n\n'"$D_TEXT")
+		LC_ALL=en_US.UTF-8 check_size "$f" "${bodies[${#bodies[@]} - 1]}"
+	done
+	if [[ -z $unregistered ]]; then
+		fetch_registry
+		names=$(registry_names)
+		for i in "${!targets[@]}"; do
+			grep -qixF -- "${targets[$i]}" <<<"$names" && continue
+			{
+				echo "fleet-messages: ${targets[$i]} is not in the registry (${files[$i]})."
+				echo "Registered repo names:"
+				echo "  ${names//$'\n'/$'\n'  }"
+				echo "Send to it anyway only after the user confirms, with --unregistered."
+			} >&2
+			exit 1
+		done
+	fi
+	for i in "${!files[@]}"; do
+		if url=$(printf '%s' "${bodies[$i]}" | gh issue create -R "$MESSAGES" --title "${titles[$i]}" --body-file - 2>"$TMP_ERR"); then
+			url=$(grep -E '^https://' <<<"$url" | tail -1)
+			echo "$url"
+			sent+=("${files[$i]} as $url")
+			continue
+		fi
+		status=1
+		{
+			echo "fleet-messages: sending ${files[$i]} failed: $(cat "$TMP_ERR")"
+			((${#sent[@]})) && printf 'Already sent: %s\n' "${sent[@]}"
+			printf 'Not sent: %s\n' "${files[@]:$i}"
+		} >&2
+		break
+	done
+	return "$status"
+}
+
+# ------------------------------------------------------------------ drafts
+
+GITHUB_BODY_LIMIT=65536
+
+# Reads the draft FILE into D_TITLE, D_TO and D_TEXT, the text kept byte for
+# byte. Fails on a draft that is missing a part or has a header it doesn't know.
+parse_draft() {
+	local file=$1 content line
+	[[ -f $file ]] || die "send: no draft at $file"
+	content=$(cat "$file" && printf x)
+	content=${content%x}
+	content=${content//$'\r'/}
+	D_TITLE=${content%%$'\n'*} D_TO='' D_TEXT=''
+	[[ $content == *$'\n'* ]] && content=${content#*$'\n'} || content=''
+	[[ -n ${D_TITLE//[[:space:]]/} ]] || die "send: $file has no title on its first line"
+	while [[ -n $content ]]; do
+		line=${content%%$'\n'*}
+		if [[ $content == *$'\n'* ]]; then content=${content#*$'\n'}; else content=''; fi
+		[[ -z $line ]] && break
+		case $line in
+		To:*) D_TO=$(trim "${line#To:}") ;;
+		From:*) die "send: $file has a From: line; the script adds it" ;;
+		*) die "send: $file has a header line it doesn't know: $line" ;;
+		esac
+	done
+	D_TEXT=$content
+	[[ -n $D_TO ]] || die "send: $file has no To: line"
+	[[ -n ${D_TEXT//[[:space:]]/} ]] || die "send: $file has no message text after the blank line"
+}
+
+# Fails when BODY is over GitHub's limit for an issue body.
+check_size() {
+	local file=$1 body=$2
+	((${#body} <= GITHUB_BODY_LIMIT)) && return 0
+	die "send: $file makes a body of ${#body} characters, over GitHub's 65,536. Shorten the message, or split it into parts such as \"part 1 of 2\"."
+}
+
+trim() {
+	local s=$1
+	s=${s#"${s%%[![:space:]]*}"}
+	echo "${s%"${s##*[![:space:]]}"}"
+}
+
+die() {
+	echo "fleet-messages: $*" >&2
+	exit 1
 }
 
 # ---------------------------------------------------------------- registry
@@ -100,6 +212,17 @@ REGISTRY_QUERY='query($owner: String!, $name: String!) {
     } } } }
   }
 }'
+
+# Sets GH_OUT to the whole registry, or fails.
+fetch_registry() {
+	gh_or_fail api graphql -f query="$REGISTRY_QUERY" \
+		-F owner="${MESSAGES%%/*}" -F name="${MESSAGES#*/}" || exit 1
+}
+
+# Prints the repo names in the registry fetched into GH_OUT, one a line.
+registry_names() {
+	"$JQ" -r '[.data.repository.object.entries[]? | .name as $o | .object.entries[]? | "\($o)/\(.name)"] | sort[]' <<<"$GH_OUT"
+}
 
 # Starts a detached write of today's date to REPO's entry for MAC, unless the
 # entry fetched with the pickup already holds it. At most one commit per repo
