@@ -2,6 +2,19 @@
 set -euo pipefail
 set -x
 
+# Pulls every model this Mac already has, once the restarted server answers.
+# A pull downloads only the layers that changed upstream.
+refresh_ollama_models() {
+	local tries=0 model
+	until ollama list >/dev/null 2>&1; do
+		((++tries < 30)) || return 1
+		sleep 1
+	done
+	ollama list | awk 'NR > 1 { print $1 }' | while read -r model; do
+		ollama pull "${model}"
+	done
+}
+
 sudo cat /dev/null
 
 brew update-reset
@@ -24,11 +37,17 @@ if [[ $machine_role != remote ]]; then
 	brew cu --force --yes --no-brew-update
 	qlmanage -r
 fi
-# Only restart Ollama if it's actually installed. Bare `brew services restart`
-# on a missing formula exits non-zero, and `set -e` would kill the run here,
-# after every other step already succeeded.
+# Ollama runs only on a Mac that has pulled models; elsewhere its service
+# stays stopped. Both remote Macs share a Brewfile, but only one serves
+# models. Bare `brew services` on a missing formula exits non-zero, and
+# `set -e` would kill the run after every other step already succeeded.
 if brew list --formula ollama >/dev/null 2>&1; then
-	brew services restart ollama
+	if [[ -n $(find "${HOME}/.ollama/models/manifests" -type f -print -quit 2>/dev/null) ]]; then
+		brew services restart ollama
+		refresh_ollama_models
+	else
+		brew services stop ollama
+	fi
 fi
 # gwscli, Google's Workspace CLI, has no Homebrew or mise package. Its URL
 # carries no version, so rerunning Google's script installs or updates it in
