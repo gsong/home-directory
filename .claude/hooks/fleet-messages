@@ -88,9 +88,10 @@ hook_session_start() {
 		exit 0
 	fi
 	save_cache
-	{ read -r report; read -r ids; } < <(pickup_report "$repo" "$P_EVENT" start)
+	{ read -r report; read -r ids; } < <(pickup_report "$repo" "$P_EVENT" start '' "$(closures_shown "$repo")")
 	[[ -n $report ]] && echo "$report"
 	record_shown "$ids"
+	save_closures_shown "$repo" "$ids"
 	register "$repo" "$mac"
 }
 
@@ -113,9 +114,10 @@ hook_check() {
 		save_cache
 		find "$SESSIONS" -type f -mtime +7 -delete 2>/dev/null
 	fi
-	{ read -r report; read -r ids; } < <(pickup_report "$repo" "$P_EVENT" check "$(shown_ids)")
+	{ read -r report; read -r ids; } < <(pickup_report "$repo" "$P_EVENT" check "$(shown_ids)" "$(closures_shown "$repo")")
 	[[ -n $report ]] && echo "$report"
 	record_shown "$ids"
+	save_closures_shown "$repo" "$ids"
 }
 
 # Reads the hook payload on stdin into P_SESSION, P_EVENT and P_CWD, then
@@ -138,6 +140,7 @@ CACHE_DIR=~/.cache/fleet-messages
 CACHE_FILE=$CACHE_DIR/cache.json
 CACHE_SECONDS=60
 SESSIONS=$CACHE_DIR/sessions
+CLOSURES=$CACHE_DIR/closures
 
 # Writes GH_OUT to the cache through a temp file and a rename, so a hook
 # reading at the same time sees the old file or the new one, never half.
@@ -163,6 +166,34 @@ record_shown() {
 	done
 	[[ -n $add ]] || return 0
 	mkdir -p "$SESSIONS" && printf '%s' "$add" >>"$SESSIONS/$P_SESSION"
+}
+
+# Prints the path of REPO's file of closures already shown. A repo name such
+# as gsong/personal-finance becomes one safe file name.
+closures_file() {
+	printf '%s/%s' "$CLOSURES" "$(printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '+')"
+}
+
+# Prints the closure ids already shown for REPO in any session, such as "c4 c7".
+closures_shown() {
+	local file
+	file=$(closures_file "$1")
+	[[ -f $file ]] || return 0
+	tr '\n' ' ' <"$file"
+}
+
+# Replaces REPO's closures-shown file with the "c" ids among IDS. After a
+# report, every current closure has been shown in some session, and a
+# closure older than 7 days drops out of the list on its own.
+save_closures_shown() {
+	local repo=$1 id list='' file tmp
+	for id in $2; do
+		[[ $id == c* ]] && list+=$id$'\n'
+	done
+	file=$(closures_file "$repo")
+	[[ -z $list && ! -f $file ]] && return 0
+	mkdir -p "$CLOSURES" && tmp=$(mktemp "$CLOSURES/tmp.XXXXXX") || return 0
+	{ printf '%s' "$list" >"$tmp" && mv -f "$tmp" "$file"; } || rm -f "$tmp"
 }
 
 # ------------------------------------------------------------- subcommands
@@ -565,15 +596,17 @@ gh_with_timeout() {
 # ----------------------------------------------------------------- reports
 
 # Builds the hook output from the pickup response in GH_OUT, for REPO and
-# EVENT. MODE "start" shows everything; "check" shows only items whose ids
-# are not in SHOWN, a space-separated list such as "w12 c4". Prints the hook's
+# EVENT. MODE "start" shows every waiting message; "check" shows only items
+# whose ids are not in SHOWN, a space-separated list such as "w12 c4". Both
+# leave out closures in CLOSED_SHOWN, those any session already showed. Prints the hook's
 # JSON on the first line, or an empty line when there is nothing to show,
 # then every id that applies to REPO now: "w" for a waiting message, "c" for
 # a closure of a message REPO sent.
 pickup_report() {
-	local repo=$1 event=$2 mode=$3 shown=${4:-}
+	local repo=$1 event=$2 mode=$3 shown=${4:-} closed_shown=${5:-}
 	"$JQ" -r --arg repo "$repo" --arg event "$event" --arg mode "$mode" \
-		--arg messages "$MESSAGES" --arg since "$SINCE" --arg shown "$shown" '
+		--arg messages "$MESSAGES" --arg since "$SINCE" --arg shown "$shown" \
+		--arg closed_shown "$closed_shown" '
 		def headers:
 			(.body // "") | gsub("\r"; "") | split("\n")
 			| (index("") // length) as $end | .[:$end]
@@ -582,6 +615,7 @@ pickup_report() {
 		def is($name): (. // "" | ascii_downcase) == ($name | ascii_downcase);
 		def count($n; $word): "\($n) \($word)\(if $n == 1 then "" else "s" end)";
 		def new: (.id as $id | $shown | split(" ") | index($id)) == null;
+		def unseen_closure: (.id as $id | $closed_shown | split(" ") | index($id)) == null;
 		def waiting_line:
 			"- #\(.number) \"\(.title)\" from \(.h.from // "an unknown repo")"
 			+ (if .h.answers then ", answers \(.h.answers)" else "" end)
@@ -600,7 +634,7 @@ pickup_report() {
 			| select(.comment | startswith("Withdrawn:") | not)] as $answered
 		| ([$open[] | select(.h.from | is($repo))] | length) as $still
 		| (if $mode == "check" then [$waiting[] | select(new)] else $waiting end) as $w
-		| (if $mode == "check" then [$answered[] | select(new)] else $answered end) as $a
+		| [$answered[] | select(unseen_closure) | if $mode == "check" then select(new) else . end] as $a
 		| ("\(count($still; "message")) this repo sent \(if $still == 1 then "is" else "are" end) still open.") as $still_line
 		| (if ($w | length) + ($a | length) == 0 then
 			if $mode == "start" and $still > 0

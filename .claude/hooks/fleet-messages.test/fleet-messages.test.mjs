@@ -441,8 +441,15 @@ test("session start records the repo and Mac in the registry with today's date",
   hook("SessionStart", repo);
   const put = await waitForCall(isPut);
   assert.ok(put, "no registry write");
-  assert.ok(put.args.includes("repos/owner/messages/contents/registry/gsong/ccmcp/silver"));
-  assert.equal(Buffer.from(field(put, "content"), "base64").toString().trim(), TODAY);
+  assert.ok(
+    put.args.includes(
+      "repos/owner/messages/contents/registry/gsong/ccmcp/silver",
+    ),
+  );
+  assert.equal(
+    Buffer.from(field(put, "content"), "base64").toString().trim(),
+    TODAY,
+  );
   assert.equal(field(put, "sha"), undefined, "a new file has no sha");
 });
 
@@ -489,9 +496,15 @@ test("a write rejected because the branch moved is retried with the new sha", as
   setup();
   const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
   respond({});
-  rule("PUT", { once: true, stderr: "gh: is at 9f but expected 1a (HTTP 409)\n", exit: 1 });
+  rule("PUT", {
+    once: true,
+    stderr: "gh: is at 9f but expected 1a (HTTP 409)\n",
+    exit: 1,
+  });
   rule("PUT", { stdout: "{}" });
-  rule(["repos/owner/messages/contents/registry/gsong/ccmcp/silver"], { stdout: "newsha 2020-01-01\n" });
+  rule(["repos/owner/messages/contents/registry/gsong/ccmcp/silver"], {
+    stdout: "newsha 2020-01-01\n",
+  });
   hook("SessionStart", repo);
   const until = Date.now() + 5000;
   while (ghCalls().filter(isPut).length < 2 && Date.now() < until) {
@@ -505,7 +518,9 @@ test("a write rejected because the branch moved is retried with the new sha", as
 test("any other failed write is silent and not retried", async () => {
   setup();
   const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
-  respond({ open: [{ number: 1, title: "a", body: body({ to: "gsong/ccmcp" }) }] });
+  respond({
+    open: [{ number: 1, title: "a", body: body({ to: "gsong/ccmcp" }) }],
+  });
   rule("PUT", { stderr: "gh: Server Error (HTTP 500)\n", exit: 1 });
   const out = hook("SessionStart", repo);
   assert.equal(out.systemMessage, "1 message waiting");
@@ -517,7 +532,10 @@ test("any other failed write is silent and not retried", async () => {
 test("a failed check writes no registry entry", async () => {
   setup();
   const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
-  rule(["api", "graphql"], { stderr: "error connecting to api.github.com\n", exit: 1 });
+  rule(["api", "graphql"], {
+    stderr: "error connecting to api.github.com\n",
+    exit: 1,
+  });
   rule("PUT", { stdout: "{}" });
   hook("SessionStart", repo);
   assert.equal(await waitForCall(isPut, 1000), undefined);
@@ -580,15 +598,28 @@ test("registry fails loudly without the messages repo file", () => {
 
 // ------------------------------------------------------------------- send
 
-function draft(name, { title = "Amex charge of $84.20 has cleared", to = "gsong/expenses", headers = [], text = "The charge cleared on 2026-12-10." } = {}) {
+function draft(
+  name,
+  {
+    title = "Amex charge of $84.20 has cleared",
+    to = "gsong/expenses",
+    headers = [],
+    text = "The charge cleared on 2026-12-10.",
+  } = {},
+) {
   const path = join(work, name);
-  writeFileSync(path, [title, `To: ${to}`, ...headers, "", text, ""].join("\n"));
+  writeFileSync(
+    path,
+    [title, `To: ${to}`, ...headers, "", text, ""].join("\n"),
+  );
   return path;
 }
 
 function registered(names) {
   rule(["api", "graphql"], {
-    stdout: registryTree(Object.fromEntries(names.map((n) => [n, { silver: TODAY }]))),
+    stdout: registryTree(
+      Object.fromEntries(names.map((n) => [n, { silver: TODAY }])),
+    ),
   });
 }
 
@@ -596,15 +627,26 @@ const isCreate = (c) => c.args[0] === "issue" && c.args[1] === "create";
 
 test("send posts a draft as one issue from this repo and prints its URL", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/expenses"]);
-  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/7\n" });
+  rule(["issue", "create"], {
+    stdout: "https://github.com/owner/messages/issues/7\n",
+  });
   const result = run(["send", "--file", draft("d1")], { cwd: repo });
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "https://github.com/owner/messages/issues/7");
+  assert.equal(
+    result.stdout.trim(),
+    "https://github.com/owner/messages/issues/7",
+  );
   const [create] = ghCalls().filter(isCreate);
   assert.ok(create.args.includes("owner/messages"));
-  assert.equal(create.args[create.args.indexOf("--title") + 1], "Amex charge of $84.20 has cleared");
+  assert.equal(
+    create.args[create.args.indexOf("--title") + 1],
+    "Amex charge of $84.20 has cleared",
+  );
   assert.equal(
     create.stdin,
     "To: gsong/expenses\nFrom: gsong/personal-finance\n\nThe charge cleared on 2026-12-10.\n",
@@ -624,9 +666,15 @@ test("send refuses outside a git repo", () => {
 
 test("send refuses a body over 65,536 characters and says to shorten or split it", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/expenses"]);
-  const result = run(["send", "--file", draft("d1", { text: "é".repeat(65536) })], { cwd: repo });
+  const result = run(
+    ["send", "--file", draft("d1", { text: "é".repeat(65536) })],
+    { cwd: repo },
+  );
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /65,536/);
   assert.match(result.stderr, /shorten|split/);
@@ -635,9 +683,14 @@ test("send refuses a body over 65,536 characters and says to shorten or split it
 
 test("send accepts a body of exactly 65,536 characters", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/expenses"]);
-  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/7\n" });
+  rule(["issue", "create"], {
+    stdout: "https://github.com/owner/messages/issues/7\n",
+  });
   const headers = "To: gsong/expenses\nFrom: gsong/personal-finance\n\n";
   const text = "é".repeat(65536 - headers.length - 1);
   const result = run(["send", "--file", draft("d1", { text })], { cwd: repo });
@@ -646,9 +699,14 @@ test("send accepts a body of exactly 65,536 characters", () => {
 
 test("send refuses a target missing from the registry and lists the registered names", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/expenses", "gsong/ccmcp"]);
-  const result = run(["send", "--file", draft("d1", { to: "gsong/expense" })], { cwd: repo });
+  const result = run(["send", "--file", draft("d1", { to: "gsong/expense" })], {
+    cwd: repo,
+  });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /gsong\/expense is not in the registry/);
   assert.match(result.stderr, /gsong\/ccmcp/);
@@ -658,71 +716,145 @@ test("send refuses a target missing from the registry and lists the registered n
 
 test("send --unregistered sends to a name missing from the registry", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/ccmcp"]);
-  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/8\n" });
-  const result = run(["send", "--unregistered", "--file", draft("d1", { to: "gsong/new-repo" })], { cwd: repo });
+  rule(["issue", "create"], {
+    stdout: "https://github.com/owner/messages/issues/8\n",
+  });
+  const result = run(
+    ["send", "--unregistered", "--file", draft("d1", { to: "gsong/new-repo" })],
+    { cwd: repo },
+  );
   assert.equal(result.status, 0, result.stderr);
   assert.match(ghCalls().find(isCreate).stdin, /^To: gsong\/new-repo\n/);
 });
 
 test("send matches registry names without regard to case", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/expenses"]);
-  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/7\n" });
-  const result = run(["send", "--file", draft("d1", { to: "GSong/Expenses" })], { cwd: repo });
+  rule(["issue", "create"], {
+    stdout: "https://github.com/owner/messages/issues/7\n",
+  });
+  const result = run(
+    ["send", "--file", draft("d1", { to: "GSong/Expenses" })],
+    { cwd: repo },
+  );
   assert.equal(result.status, 0, result.stderr);
 });
 
 test("send refuses a draft that names its own sender", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/expenses"]);
-  const result = run(["send", "--file", draft("d1", { headers: ["From: gsong/other"] })], { cwd: repo });
+  const result = run(
+    ["send", "--file", draft("d1", { headers: ["From: gsong/other"] })],
+    { cwd: repo },
+  );
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /From:/);
 });
 
 test("send posts several drafts as one issue each and prints every URL", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/expenses", "gsong/ccmcp"]);
-  rule(["issue", "create"], { once: true, stdout: "https://github.com/owner/messages/issues/7\n" });
-  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/8\n" });
-  const result = run(["send", "--file", draft("d1"), "--file", draft("d2", { to: "gsong/ccmcp" })], { cwd: repo });
+  rule(["issue", "create"], {
+    once: true,
+    stdout: "https://github.com/owner/messages/issues/7\n",
+  });
+  rule(["issue", "create"], {
+    stdout: "https://github.com/owner/messages/issues/8\n",
+  });
+  const result = run(
+    [
+      "send",
+      "--file",
+      draft("d1"),
+      "--file",
+      draft("d2", { to: "gsong/ccmcp" }),
+    ],
+    { cwd: repo },
+  );
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, "https://github.com/owner/messages/issues/7\nhttps://github.com/owner/messages/issues/8\n");
-  assert.equal(ghCalls().filter((c) => c.args[0] === "api").length, 1, "one registry request for all drafts");
+  assert.equal(
+    result.stdout,
+    "https://github.com/owner/messages/issues/7\nhttps://github.com/owner/messages/issues/8\n",
+  );
+  assert.equal(
+    ghCalls().filter((c) => c.args[0] === "api").length,
+    1,
+    "one registry request for all drafts",
+  );
 });
 
 test("when one of several sends fails, send says which were already sent", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/expenses", "gsong/ccmcp"]);
-  rule(["issue", "create"], { once: true, stdout: "https://github.com/owner/messages/issues/7\n" });
+  rule(["issue", "create"], {
+    once: true,
+    stdout: "https://github.com/owner/messages/issues/7\n",
+  });
   rule(["issue", "create"], { stderr: "HTTP 502\n", exit: 1 });
   const d1 = draft("d1");
   const d2 = draft("d2", { to: "gsong/ccmcp" });
   const result = run(["send", "--file", d1, "--file", d2], { cwd: repo });
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, new RegExp(`Already sent: ${d1} as https://github.com/owner/messages/issues/7`));
+  assert.match(
+    result.stderr,
+    new RegExp(
+      `Already sent: ${d1} as https://github.com/owner/messages/issues/7`,
+    ),
+  );
   assert.match(result.stderr, new RegExp(`Not sent: ${d2}`));
 });
 
 test("send checks every draft before posting any", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   registered(["gsong/expenses"]);
-  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/7\n" });
-  const result = run(["send", "--file", draft("d1"), "--file", draft("d2", { to: "gsong/unknown" })], { cwd: repo });
+  rule(["issue", "create"], {
+    stdout: "https://github.com/owner/messages/issues/7\n",
+  });
+  const result = run(
+    [
+      "send",
+      "--file",
+      draft("d1"),
+      "--file",
+      draft("d2", { to: "gsong/unknown" }),
+    ],
+    { cwd: repo },
+  );
   assert.notEqual(result.status, 0);
   assert.equal(ghCalls().filter(isCreate).length, 0);
 });
 
 test("send fails loudly without the messages repo file", () => {
   setup({ messagesRepo: null });
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   const result = run(["send", "--file", draft("d1")], { cwd: repo });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /~\/\.config\/fleet-messages\/repo/);
@@ -743,10 +875,23 @@ test("close --done closes a message to this repo as completed with its comment",
   const repo = gitRepo("src/expenses", "git@github.com:gsong/expenses.git");
   issue(5, { to: "gsong/expenses" });
   rule(["issue", "close"], {});
-  const result = run(["close", "5", "--done", "--comment", "Filed the charge."], { cwd: repo });
+  const result = run(
+    ["close", "5", "--done", "--comment", "Filed the charge."],
+    { cwd: repo },
+  );
   assert.equal(result.status, 0, result.stderr);
   const close = ghCalls().find(isClose);
-  assert.deepEqual(close.args, ["issue", "close", "5", "-R", MESSAGES, "--reason", "completed", "--comment", "Filed the charge."]);
+  assert.deepEqual(close.args, [
+    "issue",
+    "close",
+    "5",
+    "-R",
+    MESSAGES,
+    "--reason",
+    "completed",
+    "--comment",
+    "Filed the charge.",
+  ]);
 });
 
 test("close --declined closes a message as not planned with the reason", () => {
@@ -754,7 +899,10 @@ test("close --declined closes a message as not planned with the reason", () => {
   const repo = gitRepo("src/expenses", "git@github.com:gsong/expenses.git");
   issue(5, { to: "gsong/expenses" });
   rule(["issue", "close"], {});
-  const result = run(["close", "5", "--declined", "--comment", "Already filed."], { cwd: repo });
+  const result = run(
+    ["close", "5", "--declined", "--comment", "Already filed."],
+    { cwd: repo },
+  );
   assert.equal(result.status, 0, result.stderr);
   const close = ghCalls().find(isClose);
   assert.equal(close.args[close.args.indexOf("--reason") + 1], "not planned");
@@ -776,7 +924,10 @@ test("close needs --done or --declined, and a comment", () => {
   const repo = gitRepo("src/expenses", "git@github.com:gsong/expenses.git");
   issue(5, { to: "gsong/expenses" });
   rule(["issue", "close"], {});
-  assert.notEqual(run(["close", "5", "--comment", "x"], { cwd: repo }).status, 0);
+  assert.notEqual(
+    run(["close", "5", "--comment", "x"], { cwd: repo }).status,
+    0,
+  );
   assert.notEqual(run(["close", "5", "--done"], { cwd: repo }).status, 0);
   assert.equal(ghCalls().filter(isClose).length, 0);
 });
@@ -785,53 +936,200 @@ test("close needs --done or --declined, and a comment", () => {
 
 test("session start shows this repo's recent closures with their comments", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   respond({
     open: [
-      { number: 9, title: "Still waiting", body: body({ to: "gsong/expenses", from: "gsong/personal-finance" }) },
-      { number: 10, title: "For me", body: body({ to: "gsong/personal-finance" }) },
+      {
+        number: 9,
+        title: "Still waiting",
+        body: body({ to: "gsong/expenses", from: "gsong/personal-finance" }),
+      },
+      {
+        number: 10,
+        title: "For me",
+        body: body({ to: "gsong/personal-finance" }),
+      },
     ],
     closed: [
-      { number: 4, title: "Amex cleared", body: body({ to: "gsong/expenses", from: "gsong/personal-finance" }), comment: "Filed the charge." },
-      { number: 3, title: "Someone else's", body: body({ to: "gsong/x", from: "gsong/y" }), comment: "Done." },
+      {
+        number: 4,
+        title: "Amex cleared",
+        body: body({ to: "gsong/expenses", from: "gsong/personal-finance" }),
+        comment: "Filed the charge.",
+      },
+      {
+        number: 3,
+        title: "Someone else's",
+        body: body({ to: "gsong/x", from: "gsong/y" }),
+        comment: "Done.",
+      },
     ],
   });
   const out = hook("SessionStart", repo);
   assert.equal(out.systemMessage, "1 message waiting · 1 answered");
   const ctx = out.hookSpecificOutput.additionalContext;
-  assert.match(ctx, /#4 "Amex cleared" to gsong\/expenses, done: Filed the charge\./);
+  assert.match(
+    ctx,
+    /#4 "Amex cleared" to gsong\/expenses, done: Filed the charge\./,
+  );
   assert.doesNotMatch(ctx, /#3/);
   assert.match(ctx, /1 message this repo sent is still open/);
 });
 
 test("closures alone still show a line to the user", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   respond({
     closed: [
-      { number: 4, title: "a", body: body({ to: "gsong/expenses", from: "gsong/personal-finance" }), comment: "ok", stateReason: "NOT_PLANNED" },
+      {
+        number: 4,
+        title: "a",
+        body: body({ to: "gsong/expenses", from: "gsong/personal-finance" }),
+        comment: "ok",
+        stateReason: "NOT_PLANNED",
+      },
     ],
   });
   const out = hook("SessionStart", repo);
   assert.equal(out.systemMessage, "1 answered");
-  assert.match(out.hookSpecificOutput.additionalContext, /#4 "a" to gsong\/expenses, declined: ok/);
+  assert.match(
+    out.hookSpecificOutput.additionalContext,
+    /#4 "a" to gsong\/expenses, declined: ok/,
+  );
 });
 
 test("closures older than 7 days and withdrawn messages are left out", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   respond({
     closed: [
-      { number: 4, title: "old", body: body({ to: "gsong/x", from: "gsong/personal-finance" }), comment: "ok", closedAt: "2020-01-01T00:00:00Z" },
-      { number: 5, title: "pulled back", body: body({ to: "gsong/x", from: "gsong/personal-finance" }), comment: "Withdrawn: wrong card", stateReason: "NOT_PLANNED" },
+      {
+        number: 4,
+        title: "old",
+        body: body({ to: "gsong/x", from: "gsong/personal-finance" }),
+        comment: "ok",
+        closedAt: "2020-01-01T00:00:00Z",
+      },
+      {
+        number: 5,
+        title: "pulled back",
+        body: body({ to: "gsong/x", from: "gsong/personal-finance" }),
+        comment: "Withdrawn: wrong card",
+        stateReason: "NOT_PLANNED",
+      },
     ],
   });
   assert.equal(hook("SessionStart", repo), null);
 });
 
+test("a closure shown at one session start is not shown at the next", () => {
+  setup();
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
+  const closed = [
+    {
+      number: 4,
+      title: "a",
+      body: body({ to: "gsong/x", from: "gsong/personal-finance" }),
+      comment: "ok",
+    },
+  ];
+  respond({ closed });
+  assert.match(
+    hook("SessionStart", repo).hookSpecificOutput.additionalContext,
+    /#4 "a"/,
+  );
+  respondNow({
+    closed: [
+      ...closed,
+      {
+        number: 5,
+        title: "b",
+        body: body({ to: "gsong/x", from: "gsong/personal-finance" }),
+        comment: "ok",
+      },
+    ],
+  });
+  const ctx = hook("SessionStart", repo, { session_id: "s2" })
+    .hookSpecificOutput.additionalContext;
+  assert.match(ctx, /#5 "b"/);
+  assert.doesNotMatch(ctx, /#4 /);
+});
+
+test("a closure shown by check is not shown at the next session start", () => {
+  setup();
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
+  respond({});
+  hook("SessionStart", repo);
+  respondNow({
+    closed: [
+      {
+        number: 4,
+        title: "a",
+        body: body({ to: "gsong/x", from: "gsong/personal-finance" }),
+        comment: "ok",
+      },
+    ],
+  });
+  expireCache();
+  assert.match(
+    hook("PostToolUse", repo).hookSpecificOutput.additionalContext,
+    /#4 "a"/,
+  );
+  assert.equal(hook("SessionStart", repo, { session_id: "s2" }), null);
+});
+
+test("a closure shown in one repo still shows in another repo it was sent from", () => {
+  setup();
+  const finance = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
+  const other = gitRepo("src/other", "git@github.com:gsong/other.git");
+  respond({
+    closed: [
+      {
+        number: 4,
+        title: "a",
+        body: body({ to: "gsong/x", from: "gsong/personal-finance" }),
+        comment: "ok",
+      },
+      {
+        number: 5,
+        title: "b",
+        body: body({ to: "gsong/x", from: "gsong/other" }),
+        comment: "ok",
+      },
+    ],
+  });
+  hook("SessionStart", finance);
+  assert.match(
+    hook("SessionStart", other, { session_id: "s2" }).hookSpecificOutput
+      .additionalContext,
+    /#5 "b"/,
+  );
+});
+
 test("session start asks GitHub only for messages updated in the last 7 days", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   respond({});
   hook("SessionStart", repo);
   const since = Date.parse(field(ghCalls()[0], "since"));
@@ -842,19 +1140,28 @@ test("session start asks GitHub only for messages updated in the last 7 days", (
 
 // ---------------------------------------------------------------- answers
 
-function answerSetup({ requestFrom = "gsong/personal-finance", requestState = "OPEN" } = {}) {
+function answerSetup({
+  requestFrom = "gsong/personal-finance",
+  requestState = "OPEN",
+} = {}) {
   setup();
   const repo = gitRepo("src/expenses", "git@github.com:gsong/expenses.git");
   registered(["gsong/personal-finance"]);
   issue(42, { to: "gsong/expenses", from: requestFrom, state: requestState });
-  rule(["issue", "create"], { stdout: "https://github.com/owner/messages/issues/57\n" });
+  rule(["issue", "create"], {
+    stdout: "https://github.com/owner/messages/issues/57\n",
+  });
   rule(["issue", "close"], {});
   return repo;
 }
 
 test("send --answers adds an Answers line after From", () => {
   const repo = answerSetup();
-  const d = draft("a", { to: "gsong/personal-finance", headers: ["Keeps #42 open"], text: "Which card?" });
+  const d = draft("a", {
+    to: "gsong/personal-finance",
+    headers: ["Keeps #42 open"],
+    text: "Which card?",
+  });
   const result = run(["send", "--file", d, "--answers", "42"], { cwd: repo });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(
@@ -865,24 +1172,41 @@ test("send --answers adds an Answers line after From", () => {
 
 test("an answer that keeps the request open leaves it open", () => {
   const repo = answerSetup();
-  const d = draft("a", { to: "gsong/personal-finance", headers: ["Keeps #42 open"] });
+  const d = draft("a", {
+    to: "gsong/personal-finance",
+    headers: ["Keeps #42 open"],
+  });
   run(["send", "--file", d, "--answers", "42"], { cwd: repo });
   assert.equal(ghCalls().filter(isClose).length, 0);
 });
 
 test("an answer that closes the request closes it as completed, naming the answer", () => {
   const repo = answerSetup();
-  const d = draft("a", { to: "gsong/personal-finance", headers: ["Closes #42 on send"] });
+  const d = draft("a", {
+    to: "gsong/personal-finance",
+    headers: ["Closes #42 on send"],
+  });
   const result = run(["send", "--file", d, "--answers", "42"], { cwd: repo });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(ghCalls().find(isClose).args, [
-    "issue", "close", "42", "-R", MESSAGES, "--reason", "completed", "--comment", "Answered in #57",
+    "issue",
+    "close",
+    "42",
+    "-R",
+    MESSAGES,
+    "--reason",
+    "completed",
+    "--comment",
+    "Answered in #57",
   ]);
 });
 
 test("send --answers refuses a draft sent somewhere other than the request's sender", () => {
   const repo = answerSetup({ requestFrom: "gsong/someone-else" });
-  const d = draft("a", { to: "gsong/personal-finance", headers: ["Keeps #42 open"] });
+  const d = draft("a", {
+    to: "gsong/personal-finance",
+    headers: ["Keeps #42 open"],
+  });
   const result = run(["send", "--file", d, "--answers", "42"], { cwd: repo });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /gsong\/someone-else/);
@@ -891,17 +1215,48 @@ test("send --answers refuses a draft sent somewhere other than the request's sen
 
 test("send --answers needs the draft to say whether it closes or keeps that request", () => {
   const repo = answerSetup();
-  const missing = run(["send", "--file", draft("a", { to: "gsong/personal-finance" }), "--answers", "42"], { cwd: repo });
+  const missing = run(
+    [
+      "send",
+      "--file",
+      draft("a", { to: "gsong/personal-finance" }),
+      "--answers",
+      "42",
+    ],
+    { cwd: repo },
+  );
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /Closes #42 on send|Keeps #42 open/);
-  const other = run(["send", "--file", draft("b", { to: "gsong/personal-finance", headers: ["Closes #41 on send"] }), "--answers", "42"], { cwd: repo });
+  const other = run(
+    [
+      "send",
+      "--file",
+      draft("b", {
+        to: "gsong/personal-finance",
+        headers: ["Closes #41 on send"],
+      }),
+      "--answers",
+      "42",
+    ],
+    { cwd: repo },
+  );
   assert.notEqual(other.status, 0);
   assert.equal(ghCalls().filter(isCreate).length, 0);
 });
 
 test("a draft that closes a request needs --answers", () => {
   const repo = answerSetup();
-  const result = run(["send", "--file", draft("a", { to: "gsong/personal-finance", headers: ["Closes #42 on send"] })], { cwd: repo });
+  const result = run(
+    [
+      "send",
+      "--file",
+      draft("a", {
+        to: "gsong/personal-finance",
+        headers: ["Closes #42 on send"],
+      }),
+    ],
+    { cwd: repo },
+  );
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /--answers 42/);
   assert.equal(ghCalls().filter(isCreate).length, 0);
@@ -911,19 +1266,35 @@ test("a draft that closes a request needs --answers", () => {
 
 test("withdraw closes this repo's open message as not planned, with the reason", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   issue(9, { to: "gsong/expenses", from: "gsong/personal-finance" });
   rule(["issue", "close"], {});
-  const result = run(["withdraw", "9", "--reason", "wrong card"], { cwd: repo });
+  const result = run(["withdraw", "9", "--reason", "wrong card"], {
+    cwd: repo,
+  });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(ghCalls().find(isClose).args, [
-    "issue", "close", "9", "-R", MESSAGES, "--reason", "not planned", "--comment", "Withdrawn: wrong card",
+    "issue",
+    "close",
+    "9",
+    "-R",
+    MESSAGES,
+    "--reason",
+    "not planned",
+    "--comment",
+    "Withdrawn: wrong card",
   ]);
 });
 
 test("withdraw refuses a message another repo sent", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   issue(9, { to: "gsong/personal-finance", from: "gsong/expenses" });
   rule(["issue", "close"], {});
   const result = run(["withdraw", "9", "--reason", "x"], { cwd: repo });
@@ -933,8 +1304,15 @@ test("withdraw refuses a message another repo sent", () => {
 
 test("withdraw refuses a message already closed", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
-  issue(9, { to: "gsong/expenses", from: "gsong/personal-finance", state: "CLOSED" });
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
+  issue(9, {
+    to: "gsong/expenses",
+    from: "gsong/personal-finance",
+    state: "CLOSED",
+  });
   rule(["issue", "close"], {});
   const result = run(["withdraw", "9", "--reason", "x"], { cwd: repo });
   assert.notEqual(result.status, 0);
@@ -957,19 +1335,30 @@ function expireCache() {
 // Replaces the GraphQL rule with a new reply.
 function respondNow(reply) {
   const file = join(work, "rules.json");
-  const rules = JSON.parse(readFileSync(file, "utf-8")).filter((r) => !(r.match.includes("api") && r.match.includes("graphql")));
+  const rules = JSON.parse(readFileSync(file, "utf-8")).filter(
+    (r) => !(r.match.includes("api") && r.match.includes("graphql")),
+  );
   writeFileSync(file, JSON.stringify(rules));
   respond(reply);
 }
 
-const waitingFor = (repo, number, title = "t") => ({ number, title, body: body({ to: repo }) });
+const waitingFor = (repo, number, title = "t") => ({
+  number,
+  title,
+  body: body({ to: repo }),
+});
 
 test("check announces a message that arrived after session start, once", () => {
   setup();
   const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
   respond({ open: [waitingFor("gsong/ccmcp", 1, "old")] });
   hook("SessionStart", repo);
-  respondNow({ open: [waitingFor("gsong/ccmcp", 1, "old"), waitingFor("gsong/ccmcp", 2, "new one")] });
+  respondNow({
+    open: [
+      waitingFor("gsong/ccmcp", 1, "old"),
+      waitingFor("gsong/ccmcp", 2, "new one"),
+    ],
+  });
   expireCache();
   const out = hook("UserPromptSubmit", repo);
   assert.equal(out.systemMessage, "1 new message");
@@ -985,14 +1374,29 @@ test("check announces a message that arrived after session start, once", () => {
 
 test("check announces a new closure of a message this repo sent", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
   respond({});
   hook("SessionStart", repo);
-  respondNow({ closed: [{ number: 4, title: "a", body: body({ to: "gsong/x", from: "gsong/personal-finance" }), comment: "Done it." }] });
+  respondNow({
+    closed: [
+      {
+        number: 4,
+        title: "a",
+        body: body({ to: "gsong/x", from: "gsong/personal-finance" }),
+        comment: "Done it.",
+      },
+    ],
+  });
   expireCache();
   const out = hook("PostToolUse", repo);
   assert.equal(out.systemMessage, "1 answered");
-  assert.match(out.hookSpecificOutput.additionalContext, /#4 "a" to gsong\/x, done: Done it\./);
+  assert.match(
+    out.hookSpecificOutput.additionalContext,
+    /#4 "a" to gsong\/x, done: Done it\./,
+  );
 });
 
 test("check with a fresh cache makes no gh call", () => {
@@ -1015,7 +1419,11 @@ test("check refreshes a cache over a minute old with one request", () => {
   hook("PostToolUse", repo);
   assert.equal(ghCalls().filter(isGraphql).length, 2);
   hook("PostToolUse", repo);
-  assert.equal(ghCalls().filter(isGraphql).length, 2, "the refreshed cache was not reused");
+  assert.equal(
+    ghCalls().filter(isGraphql).length,
+    2,
+    "the refreshed cache was not reused",
+  );
 });
 
 test("session start always fetches, even with a fresh cache", () => {
@@ -1041,7 +1449,10 @@ test("one cache serves every repo on the Mac", () => {
 test("a failed check is silent", () => {
   setup();
   const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
-  rule(["api", "graphql"], { stderr: "error connecting to api.github.com\n", exit: 1 });
+  rule(["api", "graphql"], {
+    stderr: "error connecting to api.github.com\n",
+    exit: 1,
+  });
   assert.equal(hook("UserPromptSubmit", repo), null);
 });
 
@@ -1051,7 +1462,10 @@ test("check outside a git repo, or without the repo file, is silent and calls no
   respond({ open: [waitingFor("gsong/ccmcp", 1)] });
   assert.equal(hook("PostToolUse", repo), null);
   mkdirSync(join(work, "home/.config/fleet-messages"), { recursive: true });
-  writeFileSync(join(work, "home/.config/fleet-messages/repo"), "owner/messages\n");
+  writeFileSync(
+    join(work, "home/.config/fleet-messages/repo"),
+    "owner/messages\n",
+  );
   const dir = join(work, "plain");
   mkdirSync(dir);
   assert.equal(hook("PostToolUse", dir), null);
@@ -1088,31 +1502,60 @@ test("a retry finds today's date already written and stops", async () => {
   const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
   respond({});
   rule("PUT", { stderr: "gh: is at 9f but expected 1a (HTTP 409)\n", exit: 1 });
-  rule(["repos/owner/messages/contents/registry/gsong/ccmcp/silver"], { stdout: `newsha ${TODAY}\n` });
+  rule(["repos/owner/messages/contents/registry/gsong/ccmcp/silver"], {
+    stdout: `newsha ${TODAY}\n`,
+  });
   hook("SessionStart", repo);
-  await waitForCall((c) => !isPut(c) && c.args.includes("repos/owner/messages/contents/registry/gsong/ccmcp/silver"));
+  await waitForCall(
+    (c) =>
+      !isPut(c) &&
+      c.args.includes(
+        "repos/owner/messages/contents/registry/gsong/ccmcp/silver",
+      ),
+  );
   await new Promise((r) => setTimeout(r, 500));
   assert.equal(ghCalls().filter(isPut).length, 1);
 });
 
 test("a Mac name with a space is written to a URL-safe path", async () => {
   setup();
-  writeFileSync(join(work, "bin/scutil"), "#!/bin/sh\necho \"Grey's Mac\"\n", { mode: 0o755 });
+  writeFileSync(join(work, "bin/scutil"), '#!/bin/sh\necho "Grey\'s Mac"\n', {
+    mode: 0o755,
+  });
   const repo = gitRepo("src/ccmcp", "git@github.com:gsong/ccmcp.git");
   respond({});
   rule("PUT", { stdout: "{}" });
   hook("SessionStart", repo);
   const put = await waitForCall(isPut);
-  assert.ok(put.args.includes("repos/owner/messages/contents/registry/gsong/ccmcp/Grey%27s%20Mac"), put.args.join(" "));
+  assert.ok(
+    put.args.includes(
+      "repos/owner/messages/contents/registry/gsong/ccmcp/Grey%27s%20Mac",
+    ),
+    put.args.join(" "),
+  );
 });
 
 test("session start tells the model how many sent messages are still open, even with nothing else", () => {
   setup();
-  const repo = gitRepo("src/finance", "git@github.com:gsong/personal-finance.git");
-  respond({ open: [{ number: 9, title: "a", body: body({ to: "gsong/x", from: "gsong/personal-finance" }) }] });
+  const repo = gitRepo(
+    "src/finance",
+    "git@github.com:gsong/personal-finance.git",
+  );
+  respond({
+    open: [
+      {
+        number: 9,
+        title: "a",
+        body: body({ to: "gsong/x", from: "gsong/personal-finance" }),
+      },
+    ],
+  });
   const out = hook("SessionStart", repo);
   assert.equal(out.systemMessage, undefined, "the user sees nothing");
-  assert.match(out.hookSpecificOutput.additionalContext, /1 message this repo sent is still open/);
+  assert.match(
+    out.hookSpecificOutput.additionalContext,
+    /1 message this repo sent is still open/,
+  );
 });
 
 test("a mid-session notice asks for a mention at the end of the reply only", () => {
