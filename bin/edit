@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Use VimR from Apple Terminal or tmux, terminal nvim elsewhere (Rex, ssh), and vi without nvim
+# Use VimR from Apple Terminal, terminal nvim elsewhere (Rex, ssh), and vi without nvim
 if type nvim &>/dev/null; then
-	if [[ "${TERM_PROGRAM:-}" == "Apple_Terminal" ]] || [[ "${TERM_PROGRAM:-}" == "tmux" ]]; then
+	if [[ "${TERM_PROGRAM:-}" == "Apple_Terminal" ]]; then
 		exec vimr --cur-env --nvim --wait "$@"
 	fi
 	exec nvim "$@"

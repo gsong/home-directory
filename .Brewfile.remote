@@ -28,11 +28,9 @@ brew "eza"                     # The l and ll aliases
 brew "fd"                      # Modern find replacement
 brew "fzf"                     # Command-line fuzzy finder
 brew "mise"                    # Polyglot runtime version manager
-brew "reattach-to-user-namespace" # .tmux.conf calls it
 brew "ripgrep"                 # Modern grep replacement
 brew "starship"                # Cross-shell prompt
 brew "stow"                    # Symlink farm manager
-brew "tmux"                    # Terminal multiplexer
 
 # Editor Tools
 brew "luarocks"                # Lua package manager (for Neovim)

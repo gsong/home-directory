@@ -10,7 +10,7 @@ macOS dotfiles for JS/Python development.
 
 ## What's Included
 
-Shell (bash), git, tmux, and editor configs.
+Shell (bash), git, and editor configs.
 
 ## Prerequisites
 

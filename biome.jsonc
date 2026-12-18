@@ -18,8 +18,6 @@
     "includes": [
       "**",
       "!**/node_modules",
-      // Vendored submodule; not ours to format
-      "!.tmux/plugins",
       // Machine-local, git-ignored
       "!**/settings.local.json",
       // Written by Claude Code, LazyVim and ccstatusline, which undo any

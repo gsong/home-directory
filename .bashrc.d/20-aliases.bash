@@ -11,7 +11,7 @@ alias nv='neovide --fork'
 alias vimr='vimr --cur-env'
 
 if command -v vimr >/dev/null 2>&1; then
-	if [[ "$TERM_PROGRAM" == "Apple_Terminal" ]] || [[ "$TERM_PROGRAM" == "tmux" ]]; then
+	if [[ "$TERM_PROGRAM" == "Apple_Terminal" ]]; then
 		alias vi='vimr --cur-env'
 	fi
 fi

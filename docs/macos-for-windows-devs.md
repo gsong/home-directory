@@ -634,14 +634,10 @@ The built-in Terminal.app works but is dated. Better options, all installable
 with Homebrew:
 
 ```bash
-brew install --cask ghostty     # what this repo uses
+brew install --cask ghostty
 brew install --cask iterm2      # the long-standing default
 brew install --cask wezterm
 ```
-
-This repo uses Ghostty and pairs it with tmux. See
-[`.tmux.conf`](../.tmux.conf) and
-[`.bashrc.d/10-ghostty.bash`](../.bashrc.d/10-ghostty.bash).
 
 ### An app launcher pays for itself
 

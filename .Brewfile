@@ -36,12 +36,10 @@ brew "fzf"                     # Command-line fuzzy finder
 brew "m-cli"                   # macOS command-line tools
 brew "mise"                    # Polyglot runtime version manager
 brew "mole"                    # Deep clean and optimize your Mac
-brew "pam-reattach"            # Touch ID support for tmux
-brew "reattach-to-user-namespace" # macOS clipboard support for tmux
+brew "pam-reattach"            # Touch ID for sudo outside the GUI session (/etc/pam.d/sudo_local)
 brew "ripgrep"                 # Modern grep replacement
 brew "starship"                # Cross-shell prompt
 brew "stow"                    # Symlink farm manager
-brew "tmux"                    # Terminal multiplexer
 
 # Editor Tools
 brew "luarocks"                # Lua package manager (for Neovim)
@@ -90,7 +88,6 @@ cask "microsoft-auto-update"   # Microsoft AutoUpdate
 # Development Tools
 cask "claude"                  # Anthropic Claude desktop
 cask "docker-desktop", greedy: true
-cask "ghostty", greedy: true   # GPU-accelerated terminal
 cask "rex-app", args: { adopt: true } # Terminal multiplexer; adopt keeps a hand-installed Rex.app
 cask "linear"                  # Linear.app
 cask "ngrok"                   # Secure tunnels to localhost
