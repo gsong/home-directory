@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Launch MacVim or vi depending on whether we're on a local Mac or in an SSH session
+# Use VimR from Apple Terminal or tmux, terminal nvim elsewhere (Rex, ssh), and vi without nvim
 if type nvim &>/dev/null; then
-	if [[ "$TERM_PROGRAM" == "Apple_Terminal" ]] || [[ "$TERM_PROGRAM" == "tmux" ]]; then
+	if [[ "${TERM_PROGRAM:-}" == "Apple_Terminal" ]] || [[ "${TERM_PROGRAM:-}" == "tmux" ]]; then
 		exec vimr --cur-env --nvim --wait "$@"
 	fi
+	exec nvim "$@"
 fi
 
 exec vi "$@"
