@@ -25,6 +25,7 @@ ARCHIVE="$DOWNLOADS/Archive"
 SCANNER="$HOME/Library/Mobile Documents/iCloud~com~readdle~Scanner~PDF/Documents"
 PUBLIC="$HOME/Library/CloudStorage/Dropbox/Public"
 NOTES_TRASH="$HOME/Library/CloudStorage/Dropbox/Personal/Notes/Trash"
+ICLOUD_TEMP="$HOME/Library/Mobile Documents/com~apple~CloudDocs/temp"
 
 # Written by the archive step onto every item it moves, and read back by the
 # Archive sweep. A move does reset kMDItemDateAdded to the move time (checked
@@ -226,8 +227,9 @@ sweep "$ARCHIVE" "$WEEK"
 sweep_scanner
 sweep "$PUBLIC" "$FOUR_WEEKS" "Keep Forever"
 sweep "$NOTES_TRASH" "$FOUR_WEEKS"
+sweep "$ICLOUD_TEMP" "$WEEK"
 
-# Always the last line of a run. Five folders and a non-zero scan count mean the
+# Always the last line of a run. Six folders and a non-zero scan count mean the
 # job reached the disk. Anything less means it was blocked, most likely Full Disk
 # Access on /bin/bash, which launchd does not inherit from any terminal.
 log "done: $FOLDERS folders, $SCANNED scanned, $ARCHIVED archived, $TRASHED trashed"
