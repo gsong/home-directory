@@ -2,7 +2,7 @@
 # Runs every test in the repo. Extra arguments go to node, so `run-tests
 # --test-name-pattern=foo` works. The Bun script bin/clean-url.ts has its own
 # test script, run with `bun` because `bun test` cannot auto-install packages.
-# git-loose-ends, cc-prune and update-all have bash tests, since they drive
+# git-loose-ends, cc-prune, update-all and file-sweep have bash tests, since they drive
 # real folders and stub commands.
 #
 # The globs are spelled out because node --test skips dot directories when it
@@ -20,4 +20,5 @@ node --test "$@" '.claude/**/*.test.mjs' '.bashrc.d/**/*.test.mjs' 'bin/**/*.tes
 bin/git-loose-ends.test/git-loose-ends.test.sh
 bin/cc-prune.test/cc-prune.test.sh
 bin/update-all.test/update-all.test.sh
+bin/file-sweep.test/file-sweep.test.sh
 exec bun bin/clean-url.test/clean-url.test.ts

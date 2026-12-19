@@ -10,6 +10,13 @@
 # because no timer can react to a file arriving.
 #
 # Run with --dry-run to print every action and change nothing.
+#
+# ~/.config/file-sweep/scope narrows the run on a given Mac. mac-fleet's
+# placed-files writes it, because the plist is one file stowed onto every Mac
+# and cannot pass a different argument per Mac. With no file, the run covers
+# all six folders. "downloads" covers only ~/Downloads and its Archive: grey
+# and sahaj use it, since they have no Dropbox, and silver already sweeps the
+# iCloud folders that all three Macs share.
 
 set -uo pipefail
 
@@ -26,6 +33,10 @@ SCANNER="$HOME/Library/Mobile Documents/iCloud~com~readdle~Scanner~PDF/Documents
 PUBLIC="$HOME/Library/CloudStorage/Dropbox/Public"
 NOTES_TRASH="$HOME/Library/CloudStorage/Dropbox/Personal/Notes/Trash"
 ICLOUD_TEMP="$HOME/Library/Mobile Documents/com~apple~CloudDocs/temp"
+SCOPE_FILE="$HOME/.config/file-sweep/scope"
+
+# The tests point this at a stub, so their runs stay out of the system log.
+LOGGER="${FILE_SWEEP_LOGGER:-/usr/bin/logger}"
 
 # Written by the archive step onto every item it moves, and read back by the
 # Archive sweep. A move does reset kMDItemDateAdded to the move time (checked
@@ -46,7 +57,7 @@ ARCHIVED=0
 TRASHED=0
 
 log() {
-  /usr/bin/logger -t file-sweep "file-sweep: $*"
+  "$LOGGER" -t file-sweep "file-sweep: $*"
   [ "$DRY_RUN" -eq 1 ] && echo "$*"
   return 0
 }
@@ -222,14 +233,26 @@ sweep_scanner() {
 
 [ "$DRY_RUN" -eq 1 ] && log "dry run, nothing will change"
 
+SCOPE=all
+[ -f "$SCOPE_FILE" ] && SCOPE=$(/usr/bin/tr -d '[:space:]' <"$SCOPE_FILE")
+case "$SCOPE" in
+  all|downloads) ;;
+  *) log "FAILED: unknown scope \"$SCOPE\" in $SCOPE_FILE, nothing swept"; exit 1 ;;
+esac
+
 archive_downloads
 sweep "$ARCHIVE" "$WEEK"
-sweep_scanner
-sweep "$PUBLIC" "$FOUR_WEEKS" "Keep Forever"
-sweep "$NOTES_TRASH" "$FOUR_WEEKS"
-sweep "$ICLOUD_TEMP" "$WEEK"
+if [ "$SCOPE" = all ]; then
+  sweep_scanner
+  sweep "$PUBLIC" "$FOUR_WEEKS" "Keep Forever"
+  sweep "$NOTES_TRASH" "$FOUR_WEEKS"
+  sweep "$ICLOUD_TEMP" "$WEEK"
+fi
 
-# Always the last line of a run. Six folders and a non-zero scan count mean the
-# job reached the disk. Anything less means it was blocked, most likely Full Disk
-# Access on /bin/bash, which launchd does not inherit from any terminal.
+# Always the last line of a run. The full folder count (six, or two in the
+# downloads scope) and a non-zero scan count mean the job reached the disk.
+# Anything less means it was blocked, most likely Full Disk Access on
+# /bin/bash, which launchd does not inherit from any terminal. An empty
+# ~/Downloads with an empty Archive also scans zero, which is normal on grey
+# and sahaj.
 log "done: $FOLDERS folders, $SCANNED scanned, $ARCHIVED archived, $TRASHED trashed"
