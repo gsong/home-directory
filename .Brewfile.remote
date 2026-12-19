@@ -40,6 +40,7 @@ brew "neovim"                  # Hyperextensible Vim-based text editor
 brew "tailscale"               # tailscaled as a LaunchDaemon, so SSH works before login
 
 # Documents
+brew "ffmpeg"                  # agent-browser records browser screencasts with it
 brew "poppler"                 # pdftotext and pdftoppm, for Claude reading PDFs
 
 # Monitoring
