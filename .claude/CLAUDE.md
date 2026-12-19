@@ -21,6 +21,7 @@
 - File removal: `rm -f`, so no confirmation prompt stalls the command.
 - Dependent commands: chain with `&&`, so a cleanup step (deleting a branch, a file, a resource) runs only after the step it depends on succeeds.
 - After installing a tool: `eval "$(mise env)"` refreshes PATH.
+- Plugin installs: pass `--scope project` to `claude plugin marketplace add` and `-s project` to `claude plugin install`, so they land in the repo's `.claude/settings.json`. In a shared client repo, use `local` instead. Without a scope, Claude Code writes the shared user settings, and `bin/fleet-sync` drops the entry again.
 - Mermaid: v11.17.2 syntax, the version nvim's markdown previewer renders (pinned in `~/.config/nvim/lua/plugins/markdown-preview.lua`).
 - Browser task: use Crest's `mcp__crest__*` tools when they are loaded (call `identify`, then `list_spaces`); Crest is the user's real browser with their sign-ins. Otherwise load `browser:chrome`, and run `browser:setup` for a repo that needs its own persistent Chrome profile.
 - Browser sign-in: read `~/.claude/references/browser-logins.md` first. It fills passwords and one-time codes from 1Password without exposing them.
