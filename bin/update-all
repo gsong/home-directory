@@ -18,8 +18,9 @@
 #   pnpm    pnpm store prune, when pnpm is installed.
 #   nvim    Lazy! sync: updates nvim plugins to their latest commits and
 #           rewrites this Mac's lazy-lock.json, when nvim is installed.
-#   claude  claude update, then cc-prune (old Claude binaries and plugin
-#           versions).
+#   claude  claude update, then update-plugins --clean (every marketplace
+#           and plugin in every profile, dropping stale ones), then cc-prune
+#           (old Claude binaries and plugin versions).
 #
 # Ends with "update-all: ok" or "update-all: failed: STEP, ...", and exits 1
 # when a step failed. The skills step, and the gwscli skill refresh in
@@ -98,13 +99,18 @@ step_pnpm() {
 
 # Each Mac keeps its own lazy-lock.json, so without this step a Mac's
 # plugins stay where they were until someone runs :Lazy sync there.
+# update_tools (in the nvim config) updates Mason packages and Treesitter
+# parsers. It runs in a second nvim, so it loads the plugins just synced.
+# nvim exits 0 after a Lua error, so try/catch turns one into status 1;
+# execute keeps :lua from reading the rest of the line as Lua.
 step_nvim() {
 	command -v nvim >/dev/null || return 0
-	nvim --headless '+Lazy! sync' +qa
+	nvim --headless '+Lazy! sync' +qa &&
+		nvim --headless "+try | execute 'lua require(\"update_tools\").run()' | catch | call writefile([v:exception], '/dev/stderr') | cquit 1 | endtry" +qa
 }
 
 step_claude() {
-	claude update && cc-prune
+	claude update && update-plugins --clean && cc-prune
 }
 
 # Compares content, not file stats, like fleet-sync: the repo's clean filter

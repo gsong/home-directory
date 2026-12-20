@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Updates every marketplace and every installed plugin in every Claude profile
+# on this Mac: the user-wide installs, and each project or local install whose
+# directory still exists. Prints each profile's installs afterwards, as
+# "plugin scope version path".
+#
+#   update-plugins [--clean] [PLUGIN_ID...]
+#
+# PLUGIN_ID (name@marketplace) limits the update to those plugins.
+# --clean then removes, per profile:
+#   - installs of a plugin its marketplace no longer lists
+#   - marketplaces that no install uses and the profile's settings don't name
+# A project whose own settings name a removed marketplace adds it back when
+# that project next opens, so every such project must declare it itself.
+set -uo pipefail
+clean=false
+if [ "${1:-}" = --clean ]; then
+  clean=true
+  shift
+fi
+only=("$@")
+
+main() {
+  for dir in ~/.claude ~/.claude-profiles/*; do
+    case $dir in */_*) continue ;; esac # _backup, _aside: not live profiles
+    f=$dir/plugins/installed_plugins.json
+    [ -f "$f" ] || continue
+    export CLAUDE_CONFIG_DIR=$dir
+    echo "== $dir"
+    claude plugin marketplace update </dev/null
+    installs | while IFS=$'\t' read -r plugin scope path; do
+      wanted "$plugin" && in_scope "$scope" "$path" claude plugin update -s "$scope" "$plugin"
+    done
+    if $clean; then
+      drop_unlisted_plugins
+      drop_unused_marketplaces
+    fi
+    jq -r '.plugins | to_entries[] | .key as $p | .value[] |
+        "  \($p) \(.scope) \(.version) \(.projectPath // "")"' "$f"
+  done
+}
+
+# Prints "plugin<TAB>scope<TAB>projectPath" for each install in profile file $f.
+installs() {
+  jq -r '.plugins | to_entries[] | .key as $p | .value[] |
+      "\($p)\t\(.scope)\t\(.projectPath // "")"' "$f" | sort -u
+}
+
+wanted() {
+  [ ${#only[@]} -eq 0 ] || [[ " ${only[*]} " == *" $1 "* ]]
+}
+
+# Runs the rest of the arguments from the folder an install belongs to.
+in_scope() {
+  local scope=$1 path=$2
+  shift 2
+  if [ "$scope" = user ]; then
+    (cd ~ && "$@" </dev/null)
+  elif [ -d "$path" ]; then
+    (cd "$path" && "$@" </dev/null)
+  else
+    echo "skip: $* in $path, which no longer exists"
+  fi
+}
+
+drop_unlisted_plugins() {
+  installs | while IFS=$'\t' read -r plugin scope path; do
+    local m=${plugin#*@}
+    local list=$dir/plugins/marketplaces/$m/.claude-plugin/marketplace.json
+    [ -f "$list" ] || continue
+    jq -e --arg n "${plugin%@*}" 'any(.plugins[]; .name == $n)' "$list" >/dev/null && continue
+    echo "clean: $plugin ($scope $path) is no longer in $m"
+    in_scope "$scope" "$path" claude plugin uninstall -s "$scope" "$plugin"
+  done
+}
+
+drop_unused_marketplaces() {
+  local known=$dir/plugins/known_marketplaces.json used m
+  [ -f "$known" ] || return 0
+  used=$({
+    jq -r '.plugins | keys[] | sub(".*@"; "")' "$f"
+    jq -r '((.enabledPlugins // {}) | keys[] | sub(".*@"; "")),
+        ((.extraKnownMarketplaces // {}) | keys[])' "$dir/settings.json" 2>/dev/null
+  } | sort -u)
+  for m in $(jq -r 'keys[]' "$known"); do
+    grep -qx "$m" <<<"$used" && continue
+    echo "clean: marketplace $m is unused"
+    claude plugin marketplace remove "$m" </dev/null
+  done
+}
+
+main

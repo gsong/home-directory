@@ -8,7 +8,7 @@ set -uo pipefail
 
 BIN=$(cd "$(dirname "$0")/.." && pwd)
 FAILS=0
-TOOLS=(brew-install brew mise uv-install npx npm pnpm nvim claude cc-prune)
+TOOLS=(brew-install brew mise uv-install npx npm pnpm nvim claude update-plugins cc-prune)
 
 main() {
 	test_every_step_runs_in_order
@@ -20,6 +20,9 @@ main() {
 	test_unused_npx_folders_are_deleted
 	test_changes_in_home_directory_are_named
 	test_nvim_step_syncs_plugins
+	test_nvim_step_updates_tools_after_plugins
+	test_claude_step_updates_plugins_before_pruning
+	test_failed_plugin_update_fails_the_claude_step
 	if ((FAILS)); then
 		echo "$FAILS failed"
 		exit 1
@@ -34,7 +37,7 @@ test_every_step_runs_in_order() {
 	expect_out '^update-all: ok$'
 	local calls
 	calls=$(cut -d' ' -f1 "$T/log" | uniq | paste -sd' ' -)
-	[[ $calls == 'brew-install brew mise uv-install mise npx npm pnpm nvim claude cc-prune' ]] ||
+	[[ $calls == 'brew-install brew mise uv-install mise npx npm pnpm nvim claude update-plugins cc-prune' ]] ||
 		fail "calls ran as: $calls"
 }
 
@@ -99,6 +102,33 @@ test_nvim_step_syncs_plugins() {
 	run_update nvim
 	expect_status 0
 	expect_log '^nvim --headless \+Lazy! sync \+qa$'
+}
+
+test_nvim_step_updates_tools_after_plugins() {
+	setup
+	run_update nvim
+	expect_status 0
+	local calls
+	calls=$(paste -sd'|' - <"$T/log")
+	[[ $calls == "nvim --headless +Lazy! sync +qa|nvim --headless +try | execute 'lua require(\"update_tools\").run()' | catch | call writefile([v:exception], '/dev/stderr') | cquit 1 | endtry +qa" ]] ||
+		fail "nvim ran as: $calls"
+}
+
+test_claude_step_updates_plugins_before_pruning() {
+	setup
+	run_update claude
+	expect_status 0
+	local calls
+	calls=$(paste -sd'|' - <"$T/log")
+	[[ $calls == 'claude update|update-plugins --clean|cc-prune ' ]] ||
+		fail "claude step ran as: $calls"
+}
+
+test_failed_plugin_update_fails_the_claude_step() {
+	setup
+	FAIL_CMD=update-plugins run_update claude
+	expect_status 1
+	expect_out '^update-all: failed: claude$'
 }
 
 setup() {
