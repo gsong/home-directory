@@ -6,7 +6,7 @@
 -- Prints one line per change, and exits nvim with status 1 if a step failed.
 
 local M = {}
-local wait_for, say, report
+local wait_for, say, report, parsers_without_revision
 
 local TIMEOUT_MS = 20 * 60 * 1000
 
@@ -50,10 +50,19 @@ end
 
 -- Rebuilds each installed parser whose revision differs from the one the
 -- nvim-treesitter plugin pins. :Lazy sync does this only when the plugin
--- itself changes.
+-- itself changes. update() crashes on a parser with no revision file, so
+-- such parsers are reinstalled first, which writes the file.
 function M.treesitter()
   local ok, result = pcall(function()
-    return require("nvim-treesitter").update(nil, { summary = true }):wait(TIMEOUT_MS)
+    local ts = require("nvim-treesitter")
+    local unknown = parsers_without_revision()
+    if #unknown > 0 then
+      say("treesitter: reinstalling, no revision file: " .. table.concat(unknown, " "))
+      if not ts.install(unknown, { force = true }):wait(TIMEOUT_MS) then
+        return false
+      end
+    end
+    return ts.update(nil, { summary = true }):wait(TIMEOUT_MS)
   end)
   if not ok or result == false then
     return report("treesitter: update failed: " .. tostring(result))
@@ -75,6 +84,19 @@ wait_for = function(start)
     return false, "timed out"
   end
   return success, value
+end
+
+-- The installed parsers that have no parser-info/<lang>.revision file.
+parsers_without_revision = function()
+  local site = vim.fn.stdpath("data") .. "/site"
+  local langs = {}
+  for _, so in ipairs(vim.fn.glob(site .. "/parser/*.so", false, true)) do
+    local lang = vim.fn.fnamemodify(so, ":t:r")
+    if vim.fn.filereadable(site .. "/parser-info/" .. lang .. ".revision") == 0 then
+      table.insert(langs, lang)
+    end
+  end
+  return langs
 end
 
 say = function(line)
