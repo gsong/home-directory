@@ -20,6 +20,15 @@ esac
 
 log() { /usr/bin/logger -t mount-smb-shares "mount-smb-shares: $*"; }
 
+# Tell Home Assistant on grey that buffy is mounted. Its 'Health watch' pushes George
+# when the stamps stop. Other Macs run this script too and must not stamp.
+heartbeat() {
+  local script="$HOME/src/gsong/home-assistant-setup/scripts/job-heartbeat.sh" err
+  [ "$(/usr/sbin/scutil --get LocalHostName 2>/dev/null)" = grey ] || return 0
+  [ -x "$script" ] || return 0
+  err=$("$script" mount_smb_shares 2>&1) || log "heartbeat failed: $err"
+}
+
 # /etc/hosts pins $HOST to the NAS's reserved address, so the name resolves
 # everywhere. Away from home the NAS is reached through the tailnet subnet route
 # the Apple TV advertises. Without that hosts line, the mDNS name fails to
@@ -70,3 +79,7 @@ for share in "${SHARES[@]}"; do
     log "failed to mount $share"
   fi
 done
+
+# Checked again here, so the stamp means "mounted", not just "the job ran".
+buffy=$(/sbin/mount | /usr/bin/grep -E "^//$ACCOUNT@(buffalo|$HOST)/buffy on ")
+[ -z "$buffy" ] || heartbeat

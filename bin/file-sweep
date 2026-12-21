@@ -62,6 +62,15 @@ log() {
   return 0
 }
 
+# Tell Home Assistant on grey that a sweep finished. Its 'Health watch' pushes George
+# when the stamps stop. Other Macs run this script too and must not stamp.
+heartbeat() {
+  local script="$HOME/src/gsong/home-assistant-setup/scripts/job-heartbeat.sh" err
+  [ "$(/usr/sbin/scutil --get LocalHostName 2>/dev/null)" = grey ] || return 0
+  [ -x "$script" ] || return 0
+  err=$("$script" file_sweep 2>&1) || log "heartbeat failed: $err"
+}
+
 # Seconds since an item was added to the folder it is in now, or nothing when
 # that cannot be determined. Prefers the stamp the archive step writes, then
 # Spotlight's kMDItemDateAdded.
@@ -249,10 +258,11 @@ if [ "$SCOPE" = all ]; then
   sweep "$ICLOUD_TEMP" "$WEEK"
 fi
 
-# Always the last line of a run. The full folder count (six, or two in the
-# downloads scope) and a non-zero scan count mean the job reached the disk.
+# The last line of every run, apart from a failed heartbeat. The full folder
+# count (six, or two in the downloads scope) and a non-zero scan count mean the job reached the disk.
 # Anything less means it was blocked, most likely Full Disk Access on
 # /bin/bash, which launchd does not inherit from any terminal. An empty
 # ~/Downloads with an empty Archive also scans zero, which is normal on grey
 # and sahaj.
 log "done: $FOLDERS folders, $SCANNED scanned, $ARCHIVED archived, $TRASHED trashed"
+[ "$DRY_RUN" -eq 1 ] || heartbeat
