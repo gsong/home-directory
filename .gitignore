@@ -17,6 +17,7 @@
 # See docs/gitconfig-local.example.
 .config/git/*
 !.config/git/ignore
+!.config/git/allowed_signers
 
 
 # Karabiner writes dated config backups; keep them out of the repo

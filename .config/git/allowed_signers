@@ -1,0 +1,7 @@
+# Public keys trusted to sign commits, one line per Mac: silver, grey, sahaj.
+# git reads this for `git log --show-signature` and `git verify-commit`.
+# "*" accepts any commit email, so this public file names no identity.
+# Each Mac signs with the key it pushes with; see docs/adr/0001.
+* namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMKXtx9m/BOH1IxleXDXNTRV/bKGuQ+8LTu4McRFw4EV github@silver
+* namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOmVtzNDji/bWzjY4Ki82N6oNOz1A8BJiSIVLu/LNAps george@grey
+* namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIpMJLvO3o5Gzb3GRby2EAlBgH/7ERp/Mdi5sJdhFG/W george@sahaj

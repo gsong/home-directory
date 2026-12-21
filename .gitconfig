@@ -48,6 +48,16 @@
 [commit]
   verbose = true
 	template = /Users/george/.stCommitMsg
+  gpgsign = true
+
+# Sign every commit and tag with SSH so GitHub shows Verified. Each Mac names its
+# own key as user.signingkey in ~/.gitconfig.local; a Mac without one fails the
+# commit instead of committing unsigned. See docs/adr/0001-sign-with-github-key.md.
+[gpg]
+  format = ssh
+
+[gpg "ssh"]
+  allowedSignersFile = ~/.config/git/allowed_signers
 
 [help]
   autocorrect = prompt
@@ -61,6 +71,7 @@
 
 [tag]
   sort = version:refname
+  gpgsign = true
 
 [interactive]
   diffFilter = delta --color-only
