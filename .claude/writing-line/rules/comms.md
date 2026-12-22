@@ -83,6 +83,11 @@ re	\b(just wanted to|quick question|circle back|touch base|reach out)\b	filler o
   new. A broker who had seen the 1910 permit and agreed to declare the
   remodel year was asked to "re-run it at 1910". George changed it to
   "confirm in writing that GeoVera accepts 2008 as the year built".
+- Keep a Slack message short. Heavy detail, such as a cost breakdown or a
+  date for each domain, goes in an artifact or doc that the message links to.
+  The message holds the ask and the headline numbers. George moved a
+  domain-transfer cost and expiry breakdown out of a Slack message into an
+  artifact, and asked to shorten another message.
 
 ## Notes on the rules
 
