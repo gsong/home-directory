@@ -90,7 +90,6 @@ cask "claude"                  # Anthropic Claude desktop
 cask "docker-desktop", greedy: true
 cask "rex-app", args: { adopt: true } # Terminal multiplexer; adopt keeps a hand-installed Rex.app
 cask "linear"                  # Linear.app
-cask "ngrok"                   # Secure tunnels to localhost
 cask "sourcetree", greedy: true # Git GUI
 cask "tailscale-app"           # Standalone Tailscale app; reaches grey over the tailnet
 
