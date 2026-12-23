@@ -15,8 +15,6 @@ refresh_ollama_models() {
 	done
 }
 
-sudo cat /dev/null
-
 brew update-reset
 brew update
 brew bundle cleanup --force

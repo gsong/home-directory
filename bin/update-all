@@ -4,7 +4,8 @@
 #   update-all [STEP...]
 #
 # With no STEP, runs every step below in order. Each step runs even when an
-# earlier one failed. brew-install asks for the sudo password first.
+# earlier one failed. brew asks for the sudo password only when a cask needs
+# it.
 #
 #   brew    brew-install, then brew autoremove (dependencies nothing needs)
 #           and brew cleanup --prune=all -s (old versions, every download).
