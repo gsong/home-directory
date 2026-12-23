@@ -15,6 +15,20 @@ refresh_ollama_models() {
 	done
 }
 
+# Opens BetterDisplay in the background. Does nothing if it is still running.
+reopen_betterdisplay() {
+	open -g -a BetterDisplay || echo "brew-install: could not reopen BetterDisplay" >&2
+}
+
+# A cask upgrade quits BetterDisplay. Homebrew reopens an app only when its
+# own quit request worked. On the remote Macs that request fails, so
+# BetterDisplay stayed closed and Screen Sharing lost its virtual screen.
+# Reopening on exit also covers a failed upgrade, and gives an app that is
+# slow to quit time to finish.
+if pgrep -x BetterDisplay >/dev/null; then
+	trap reopen_betterdisplay EXIT
+fi
+
 brew update-reset
 brew update
 brew bundle cleanup --force
