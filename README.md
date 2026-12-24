@@ -117,6 +117,18 @@ Shell (bash), git, and editor configs.
     the repo's `chromeProfile`. The log is
     `~/Library/Logs/local.share-watcher.log`.
 
+11. On a Mac that mounts the NAS shares (silver and grey): link the mount job
+    by hand, then load it:
+
+    ```bash
+    ln -s ../../.home-directory/Library/LaunchAgents/local.mount-smb-shares.plist ~/Library/LaunchAgents/local.mount-smb-shares.plist
+    launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.mount-smb-shares.plist
+    ```
+
+    `.stow-local-ignore` skips the plist, so other machines never run the job.
+    `bin/mount-smb-shares` picks the shares by hostname: silver mounts `buffy`
+    and `india`, and grey mounts only `buffy`.
+
 ## Tests
 
 `bin/run-tests` runs everything. Arguments pass through to node, so

@@ -12,7 +12,7 @@ set -uo pipefail
 # makes an otherwise healthy mount fail at random.
 HOST=buffalo.local
 ACCOUNT=george
-# Every Mac mounts buffy. Only silver also mounts india.
+# silver mounts both shares, and grey only buffy. No other Mac runs this job.
 case "$(/usr/sbin/scutil --get LocalHostName 2>/dev/null)" in
 silver*) SHARES=(buffy india) ;;
 *) SHARES=(buffy) ;;
@@ -21,7 +21,7 @@ esac
 log() { /usr/bin/logger -t mount-smb-shares "mount-smb-shares: $*"; }
 
 # Tell Home Assistant on grey that buffy is mounted. Its 'Health watch' pushes George
-# when the stamps stop. Other Macs run this script too and must not stamp.
+# when the stamps stop. silver runs this script too and must not stamp.
 heartbeat() {
   local script="$HOME/src/gsong/home-assistant-setup/scripts/job-heartbeat.sh" err
   [ "$(/usr/sbin/scutil --get LocalHostName 2>/dev/null)" = grey ] || return 0

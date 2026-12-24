@@ -44,6 +44,8 @@ ai-swap
 ^/\.config/karabiner
 ^/bin/home-assistant-vm                               # only grey runs Home Assistant; README step 9 links it
 ^/Library/LaunchAgents/local\.home-assistant-vm\.plist
+# The NAS shares mount only on silver and grey; README step 11 links it.
+^/Library/LaunchAgents/local\.mount-smb-shares\.plist
 # Shared Chrome's watcher runs only on silver; README step 10 links these.
 ^/bin/share-watcher
 ^/Library/LaunchAgents/local\.share-watcher\.plist
