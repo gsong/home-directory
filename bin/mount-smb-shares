@@ -73,10 +73,23 @@ for share in "${SHARES[@]}"; do
   # `mount volume` goes through NetFS exactly as Finder does: it creates and
   # later cleans up the /Volumes mountpoint itself, needs no root, and produces
   # a browsable mount that shows up in the Finder sidebar.
-  if /usr/bin/osascript -e "mount volume \"smb://$ACCOUNT@$HOST/$share\"" >/dev/null 2>&1; then
+  #
+  # `mount volume` has no time limit of its own. A hung one would block the other
+  # shares, and launchd starts no new run while this one is alive. So SIGALRM
+  # stops it after 90 seconds, past the 60 that macOS takes to report a timeout.
+  if /usr/bin/perl -e 'alarm shift; exec @ARGV or exit 127' 90 \
+    /usr/bin/osascript -e "mount volume \"smb://$ACCOUNT@$HOST/$share\"" >/dev/null 2>&1; then
     log "mounted $share"
   else
-    log "failed to mount $share"
+    status=$?
+    log "failed to mount $share (exit $status)"
+    # 142 is SIGALRM. macOS's mount agent is still stuck on the hung request and
+    # would ignore every later one. Stop it; the next mount starts a fresh agent.
+    if [ "$status" -eq 142 ]; then
+      agent=$(/usr/bin/pgrep -x -U "$UID" NetAuthSysAgent)
+      log "mounting $share took over 90s; stopping NetAuthSysAgent (${agent:-not running})"
+      [ -z "$agent" ] || kill $agent
+    fi
   fi
 done
 
