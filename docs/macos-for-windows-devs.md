@@ -612,8 +612,8 @@ Option+← and Option+→ move by word. Option+Delete deletes the previous word.
 These work in almost every GUI text field on the system.
 
 **In a terminal it depends on the emulator.** The keys only work if your
-terminal sends the escape sequence bash expects. Ghostty and iTerm2 do;
-Terminal.app needs configuring. Bash's own word-movement keys always work:
+terminal sends the escape sequence bash expects. Ghostty does. Terminal.app
+needs configuring. Bash's own word-movement keys always work:
 Option+F forward, Option+B back, Ctrl+W to delete the previous word.
 
 ### Finder
@@ -630,13 +630,16 @@ Finder folder in a terminal, drag it onto the terminal icon.
 
 ### Pick a real terminal
 
-The built-in Terminal.app works but is dated. Better options, all installable
-with Homebrew:
+The built-in Terminal.app works but is dated. Use Rex or Ghostty instead:
+
+- **Rex** keeps your sessions running after you close the window. It also
+  splits a window into panes. This repo installs it.
+- **Ghostty** is a native terminal. Pick it if you only need tabs and
+  splits.
 
 ```bash
+brew install --cask rex-app
 brew install --cask ghostty
-brew install --cask iterm2      # the long-standing default
-brew install --cask wezterm
 ```
 
 ### An app launcher pays for itself
