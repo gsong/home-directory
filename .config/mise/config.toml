@@ -33,13 +33,11 @@ prettier = "latest"
 # below. Per-project versions live in each project's mise.toml /
 # mise.local.toml, not here.
 python = ["3.15", "3.14"]
-ruby = "4"
 ruff = "latest"
 shellcheck = "latest"
 svgo = "latest"
 tree-sitter = "latest"
 zizmor = "latest"
-"gem:teamocil" = "latest"
 # Pinned: prerelease-only package, so "latest" won't resolve it — every `mise up`
 # warns "no latest version found" for this entry; that warning is expected, not a
 # failure. Note the `beta` dist-tag is stale (0.1.0-beta.5); track the `latest`

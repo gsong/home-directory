@@ -1,7 +1,0 @@
-name: "main"
-windows:
-  - name: ☕
-    root: ~/
-    panes:
-      - commands:
-          - caffeinate -u -t 5400

@@ -25,7 +25,6 @@ brew "git-delta"               # Syntax-highlighting pager for git/diff
 brew "git-filter-repo"         # Fast, flexible tool for rewriting git history
 brew "git-lfs"                 # Git Large File Storage
 brew "libvips"                 # Image processing library (for Astro)
-brew "libyaml"                 # YAML parser (for Ruby)
 cask "session-manager-plugin"  # AWS SSM sessions (aws ssm start-session)
 
 # Shell & Terminal Enhancements

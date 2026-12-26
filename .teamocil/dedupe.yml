@@ -1,9 +1,0 @@
-name: "main"
-windows:
-  - name: dedupe
-    root: /Volumes/Extra
-    layout: even-vertical
-    panes:
-      - focus: true
-      - commands:
-          - sudo czkawka_gui &

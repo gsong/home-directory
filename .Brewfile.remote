@@ -19,7 +19,6 @@ brew "git-filter-repo"         # Fast, flexible tool for rewriting git history
 brew "git-lfs"                 # Git Large File Storage
 brew "jq"                      # The repo's strip-local-settings git filter runs it
 brew "lastpass-cli"            # LastPass CLI (lpass), for the costmine workspace
-brew "libyaml"                 # YAML parser (for Ruby)
 cask "session-manager-plugin"  # AWS SSM sessions (aws ssm start-session)
 
 # Shell & Terminal Enhancements
