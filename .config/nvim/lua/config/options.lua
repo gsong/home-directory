@@ -9,11 +9,8 @@ vim.opt.relativenumber = false
 vim.opt.ignorecase = true
 vim.opt.smartcase = false
 
-if (vim.env.VIMRUNTIME and vim.env.VIMRUNTIME:lower():find("vimr")) or vim.g.neovide then
+if vim.env.VIMRUNTIME and vim.env.VIMRUNTIME:lower():find("vimr") then
   vim.o.background = "light"
-  if vim.g.neovide then
-    vim.o.guifont = "SauceCodePro NF:h14"
-  end
 else
   vim.o.background = "dark"
 end
