@@ -7,7 +7,6 @@ alias ll='eza $LS_OPTIONS --no-quotes -la'
 alias top='top -s 5 -o cpu -stats pid,user,command,cpu,rsize,vsize,threads,state'
 
 # Editors
-alias nv='neovide --fork'
 alias vimr='vimr --cur-env'
 
 if command -v vimr >/dev/null 2>&1; then
