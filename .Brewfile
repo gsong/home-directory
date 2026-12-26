@@ -69,6 +69,7 @@ cask "keyboardcleantool"       # Disable keyboard for cleaning
 cask "libreoffice"             # Open-source office suite
 cask "menuwhere"               # Access menu bar with hotkey
 cask "moom"                    # Window management
+cask "perplexity", greedy: true # AI answer engine
 cask "soundsource", greedy: true # Audio routing
 
 # Web Browsers
