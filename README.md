@@ -126,8 +126,7 @@ Shell (bash), git, and editor configs.
     ```
 
     `.stow-local-ignore` skips the plist, so other machines never run the job.
-    `bin/mount-smb-shares` picks the shares by hostname: silver mounts `buffy`
-    and `india`, and grey mounts only `buffy`.
+    `bin/mount-smb-shares` mounts `buffy` and `india` on both.
 
 ## Tests
 
