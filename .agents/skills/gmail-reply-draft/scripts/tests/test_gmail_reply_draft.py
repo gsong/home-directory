@@ -6,6 +6,7 @@ Run: uv run --with pytest pytest ~/.home-directory/.agents/skills/gmail-reply-dr
 import importlib.machinery
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -87,3 +88,62 @@ def test_printed_names_fall_back_to_address(thread):
 
 def test_own_address_comes_from_a_sent_message(thread):
     assert grd.find_my_address(["unused"], thread) == ME
+
+
+# gwscli leaves the subject out of METADATA_ONLY threads, so this stand-in does too.
+STUB_GWSCLI = """\
+import json, sys
+command, flags = sys.argv[2], dict(a[2:].split("=", 1) for a in sys.argv[3:])
+if command == {prompt_on!r} and sys.stdin.readline().strip() != "ALLOW_ONCE":
+    sys.exit("Do you want to allow this? expected one of [ALLOW_ONCE, DENY_ONCE]")
+if command == "get_thread":
+    thread = json.load(open({thread!r}))
+    if flags["messageFormat"] == "METADATA_ONLY":
+        for message in thread["messages"]:
+            del message["subject"]
+    print(json.dumps(thread))
+elif command == "create_draft":
+    json.dump(flags, open({log!r}, "w"))
+    print(json.dumps({{"id": "draft-1"}}))
+else:
+    sys.exit(1)
+"""
+
+
+@pytest.fixture
+def draft_reply(tmp_path):
+    """Runs the whole script against the stand-in; returns what create_draft received."""
+
+    def run(*extra, prompt_on=None):
+        log = tmp_path / "draft.json"
+        stub = tmp_path / "gwscli.py"
+        thread = str(HERE / "fixtures" / "thread.json")
+        stub.write_text(STUB_GWSCLI.format(thread=thread, log=str(log), prompt_on=prompt_on))
+        body = tmp_path / "body.txt"
+        body.write_text("Thanks.")
+        grd.main(["18c0000000000001", str(body), "--gwscli", f"{sys.executable} {stub}", *extra])
+        return json.loads(log.read_text())
+
+    return run
+
+
+def test_draft_keeps_the_subject_and_replies_to_the_last_sent_message(draft_reply):
+    draft = draft_reply()
+    assert draft["subject"] == "RE: Discovery Readout Options"
+    assert draft["replyToMessageId"] == "18c0000000000002"
+
+
+@pytest.mark.parametrize("command", ["get_thread", "get_message", "create_draft"])
+def test_a_prompt_nobody_answered_stops_the_script(draft_reply, command):
+    with pytest.raises(SystemExit, match="ALLOW_ONCE"):
+        draft_reply(prompt_on=command)
+
+
+@pytest.mark.parametrize("command", ["get_thread", "get_message"])
+def test_allow_reads_answers_read_prompts(draft_reply, command):
+    assert draft_reply("--allow-reads", prompt_on=command)["replyToMessageId"] == "18c0000000000002"
+
+
+def test_allow_reads_does_not_answer_a_prompt_to_create_the_draft(draft_reply):
+    with pytest.raises(SystemExit, match="ALLOW_ONCE"):
+        draft_reply("--allow-reads", prompt_on="create_draft")

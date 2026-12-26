@@ -5,7 +5,7 @@
 # ///
 """Create a reply-all Gmail draft in a thread, through gwscli.
 
-Usage: gmail-reply-draft <threadId> <body-file> [--gwscli <command>] [--me <address>]
+Usage: gmail-reply-draft <threadId> <body-file> [--gwscli <command>] [--me <address>] [--allow-reads]
 
 Replies to the thread's last message that is not a draft. Prints the draft id
 and each recipient's name and address, To first, then Cc, so the caller can read them back.
@@ -27,9 +27,9 @@ def main(argv=None):
     cli = shlex.split(args.gwscli)
     body = read_body(args.body_file)
 
-    thread = run_json(cli, "gmail", "get_thread", f"--threadId={args.thread_id}", "--messageFormat=METADATA_ONLY")
+    thread = run_json(cli, "gmail", "get_thread", f"--threadId={args.thread_id}", "--messageFormat=MINIMAL", answer=args.read_answer)
     parent = last_sent_message(thread)
-    reply_to = fetch_reply_to(cli, parent["id"])
+    reply_to = fetch_reply_to(cli, parent["id"], args.read_answer)
     my_address = args.me or find_my_address(cli, thread)
 
     reply = build_reply(thread, my_address, reply_to)
@@ -87,6 +87,13 @@ def parse_args(argv):
     parser.add_argument("body_file", help="Plain-text body; '-' reads stdin")
     parser.add_argument("--gwscli", default="gwscli", help="gwscli command to run, e.g. gwscli-personal (default: gwscli)")
     parser.add_argument("--me", help="Your own address; found from the thread or `auth status` when left out")
+    parser.add_argument(
+        "--allow-reads",
+        dest="read_answer",
+        action="store_const",
+        const="ALLOW_ONCE",
+        help="Answer gwscli's prompts to read this thread; pass it only after the person says yes",
+    )
     return parser.parse_args(argv)
 
 
@@ -97,24 +104,28 @@ def read_body(path):
         return f.read()
 
 
-def run(cli, *args):
-    return subprocess.run([*cli, *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+def run(cli, *args, answer=None):
+    """Run gwscli. With no answer, a prompt gets empty input and the command fails."""
+    return subprocess.run([*cli, *args], capture_output=True, text=True, input=f"{answer}\n" if answer else "")
 
 
-def run_json(cli, *args):
-    result = run(cli, *args)
+def run_json(cli, *args, answer=None):
+    result = run(cli, *args, answer=answer)
     if result.returncode != 0:
         sys.exit(f"{' '.join(cli)} {' '.join(args[:2])} failed:\n{result.stderr}{result.stdout}")
     return json.loads(result.stdout)
 
 
-def fetch_reply_to(cli, message_id):
+def fetch_reply_to(cli, message_id, answer=None):
     """Read the parent's Reply-To header from its raw MIME.
 
     gwscli's structured output has no Reply-To field, so this asks for the RAW
     format. Returns None when the header is absent or gwscli refuses RAW.
+    Stops when gwscli wants approval, since a missed Reply-To misdirects the reply.
     """
-    result = run(cli, "gmail", "get_message", f"--messageId={message_id}", "--messageFormat=RAW")
+    result = run(cli, "gmail", "get_message", f"--messageId={message_id}", "--messageFormat=RAW", answer=answer)
+    if "ALLOW_ONCE" in result.stderr and not answer:
+        sys.exit(f"gwscli needs approval to read the message:\n{result.stderr}")
     if result.returncode != 0:
         return None
     try:
