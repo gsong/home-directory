@@ -1,6 +1,6 @@
 ---
 name: gws-gmail
-description: "Gmail: Send, read, and manage email."
+description: "Fallback for Gmail through gws. Use to draft a reply to people outside the organization, or for a Gmail operation gwscli lacks. Use gwscli for all other mail."
 metadata:
   version: 0.22.5
   openclaw:
