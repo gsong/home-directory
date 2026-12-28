@@ -84,6 +84,7 @@ cask "zoom", greedy: true
 
 # Microsoft
 cask "microsoft-auto-update"   # Microsoft AutoUpdate
+cask "onedrive"                # Standalone build, not the App Store one
 
 # Development Tools
 cask "claude"                  # Anthropic Claude desktop
