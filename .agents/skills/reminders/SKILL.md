@@ -26,7 +26,7 @@ remindctl search "plumber" --json
 
 Search covers open reminders; `--completed` adds the finished ones. `remindctl today --json` and `remindctl overdue --json` answer what is due. When several reminders fit the user's words, ask which one.
 
-A change made on another Mac can be missing here for a few seconds. Before you report a reminder as missing or add it again, wait 30 seconds and search once more.
+A change made on another Mac can be missing here. Before you report a reminder as missing or add it again, wait 30 seconds and search once more. If it is still missing, tell the user this Mac may be behind: after many changes in a short time, Apple limits a Mac's sync requests, and that Mac can lag for minutes.
 
 ## Edit
 
