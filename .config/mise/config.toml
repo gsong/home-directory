@@ -18,7 +18,6 @@ AUBE_TRUST_POLICY_IGNORE_AFTER = "10080"
 aws-cli = { version = "latest", symlink_bins = "true" }
 bun = "latest"
 direnv = "latest"
-hadolint = "latest"
 # Pinned: neovim embeds LuaJIT, which implements the 5.1 language level.
 # lazy.nvim installs plugin rocks with the luarocks on PATH, and its
 # health check requires `lua -v` to report 5.1. mise's lua 5.1 install
@@ -27,15 +26,14 @@ lua = "5.1"
 node = "lts"
 # Shadows the npm bundled with node, so npm updates outside node releases.
 npm = "latest"
-oxipng = "latest"
 prettier = "latest"
-# Global default is 3.15; 3.14 stays on PATH for the pipx tool pinned to it
-# below. Per-project versions live in each project's mise.toml /
+# Global default is 3.15. 3.14 stays on PATH for personal-finance and
+# claude-container/kit: their .python-version asks for it, and mise ignores
+# that file. Per-project versions live in each project's mise.toml /
 # mise.local.toml, not here.
 python = ["3.15", "3.14"]
 ruff = "latest"
 shellcheck = "latest"
-svgo = "latest"
 tree-sitter = "latest"
 zizmor = "latest"
 # Pinned: prerelease-only package, so "latest" won't resolve it — every `mise up`
@@ -59,11 +57,7 @@ zizmor = "latest"
 # allow_low_downloads: tldr-pages' official Node client, 816 weekly downloads
 # on 2026-12-04, under mise's 1,000 threshold.
 "npm:tldr" = { version = "latest", allow_low_downloads = true }
-# Pinned to Python 3.14: magika needs onnxruntime, which has no cp315 wheel
-# yet (1.31.1, checked 2026-11-05). Unpinned, uv falls back to markitdown 0.1.0a1.
-"pipx:markitdown" = { version = "latest", extras = "all", uvx_args = "--prerelease=allow --python 3.14" }
 "pipx:sqlfluff" = "latest"
-"pipx:titlecase" = "latest"
 pandoc = "latest"
 uv = "latest"
 "npm:@azure-devops/mcp" = "latest"

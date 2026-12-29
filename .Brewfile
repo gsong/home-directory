@@ -11,7 +11,6 @@ brew "gnu-sed"                 # GNU sed (gsed)
 brew "openssl"                 # Cryptography and SSL/TLS toolkit
 brew "rsync"                   # Fast file copying tool
 brew "tree"                    # Display directory structure
-brew "wget"                    # Non-interactive network downloader
 
 # Development Tools
 cask "azure-cli"               # Azure CLI (az devops; Python pins break it under mise)
@@ -40,7 +39,6 @@ cask "vimr"                    # Neovim GUI for macOS
 
 # Miscellaneous CLI Tools
 brew "czkawka"                 # Find duplicates, empty folders, similar images
-brew "jpegoptim"               # Lossless JPEG optimizer
 brew "lastpass-cli"            # LastPass CLI (lpass)
 brew "ollama"                  # Run LLMs locally
 

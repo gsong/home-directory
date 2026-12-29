@@ -15,11 +15,6 @@ if command -v vimr >/dev/null 2>&1; then
 	fi
 fi
 
-# Docker
-alias start-docker='open -ga Docker'
-alias stop-docker='osascript -e '\''quit app "Docker"'\'
-alias restart-docker='stop-docker && start-docker'
-
 # CLI tools
 alias ccd='ccmcp --allow-dangerously-skip-permissions'
 alias ios-simulator="open /Applications/Xcode.app/Contents/Developer/Applications/Simulator.app/"
