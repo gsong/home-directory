@@ -4,10 +4,6 @@
 # zoxide, shellcheck, pandoc) come from .config/mise, so they are not here.
 # Add a GUI cask only when a session on the remote machine needs it.
 
-# Apple Reminders
-tap "steipete/tap", trusted: { formulae: ["remindctl"] }
-brew "steipete/tap/remindctl"   # Apple Reminders CLI, for the reminders skill
-
 # Core Utilities
 brew "bash"                    # Modern Bash shell
 brew "gnu-sed"                 # GNU sed (gsed)

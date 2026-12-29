@@ -9,10 +9,6 @@ brew "auth0/auth0-cli/auth0"       # Auth0 command-line interface
 tap "teamookla/speedtest", trusted: true
 brew "teamookla/speedtest/speedtest" # Official Ookla Speedtest CLI
 
-# Apple Reminders
-tap "steipete/tap", trusted: { formulae: ["remindctl"] }
-brew "steipete/tap/remindctl"   # Apple Reminders CLI, for the reminders skill
-
 # Core Utilities
 brew "bash"                    # Modern Bash shell
 brew "gnu-sed"                 # GNU sed (gsed)
