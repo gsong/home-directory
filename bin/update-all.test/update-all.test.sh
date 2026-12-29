@@ -8,12 +8,13 @@ set -uo pipefail
 
 BIN=$(cd "$(dirname "$0")/.." && pwd)
 FAILS=0
-TOOLS=(brew-install brew mise uv-install npx npm pnpm nvim claude update-plugins cc-prune)
+TOOLS=(brew-install brew mise uv-install npx gh npm pnpm nvim claude update-plugins cc-prune)
 
 main() {
 	test_every_step_runs_in_order
 	test_a_failed_step_does_not_stop_the_rest
 	test_named_steps_run_alone
+	test_gh_step_upgrades_every_extension
 	test_unknown_step_prints_usage
 	test_busy_uv_cache_skips_the_prune
 	test_failed_uv_prune_with_no_uv_running_fails
@@ -37,7 +38,7 @@ test_every_step_runs_in_order() {
 	expect_out '^update-all: ok$'
 	local calls
 	calls=$(cut -d' ' -f1 "$T/log" | uniq | paste -sd' ' -)
-	[[ $calls == 'brew-install brew mise uv-install mise npx npm pnpm nvim claude update-plugins cc-prune' ]] ||
+	[[ $calls == 'brew-install brew mise uv-install mise npx gh npm pnpm nvim claude update-plugins cc-prune' ]] ||
 		fail "calls ran as: $calls"
 }
 
@@ -55,6 +56,13 @@ test_named_steps_run_alone() {
 	expect_status 0
 	expect_log '^claude update$'
 	expect_no_log '^brew'
+}
+
+test_gh_step_upgrades_every_extension() {
+	setup
+	run_update gh
+	expect_status 0
+	expect_log '^gh extension upgrade --all$'
 }
 
 test_unknown_step_prints_usage() {

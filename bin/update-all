@@ -14,6 +14,8 @@
 #   uv      uv tool upgrade --all, then uv cache prune, skipped while a
 #           running uv process holds the cache.
 #   skills  npx skills update -g.
+#   gh      gh extension upgrade --all, such as gh stack, whose skill the
+#           skills step updates.
 #   npm     npm cache clean, then deletes each npx package folder that no
 #           running process was started from.
 #   pnpm    pnpm store prune, when pnpm is installed.
@@ -30,7 +32,7 @@
 
 set -uo pipefail
 
-STEPS=(brew mise uv skills npm pnpm nvim claude)
+STEPS=(brew mise uv skills gh npm pnpm nvim claude)
 
 main() {
 	local steps=("$@") step failed=()
@@ -79,6 +81,10 @@ step_uv() {
 
 step_skills() {
 	npx -y skills update -g
+}
+
+step_gh() {
+	gh extension upgrade --all
 }
 
 step_npm() {
