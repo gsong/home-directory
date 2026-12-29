@@ -82,6 +82,8 @@ biome = "latest"
 # Apple Reminders CLI, for the reminders skill
 "github:openclaw/remindctl" = "latest"
 glow = "latest"
+fzf = "latest"
+"pipx:git-filter-repo" = "latest"
 
 # Shares the current repo's Chrome, with its sign-ins, with the Rex host in
 # AGENT_BROWSER_SHARE_TO (see .bashrc.d/10-agent-browser.bash). Run it from a

@@ -1,10 +1,6 @@
 # Taps
 tap "buo/cask-upgrade", trusted: true
 
-# Auth0
-tap "auth0/auth0-cli", trusted: true
-brew "auth0/auth0-cli/auth0"       # Auth0 command-line interface
-
 # Ookla Speedtest
 tap "teamookla/speedtest", trusted: true
 brew "teamookla/speedtest/speedtest" # Official Ookla Speedtest CLI
@@ -22,7 +18,6 @@ cask "azure-cli"               # Azure CLI (az devops; Python pins break it unde
 brew "gh"                      # GitHub CLI
 brew "git"                     # Distributed version control
 brew "git-delta"               # Syntax-highlighting pager for git/diff
-brew "git-filter-repo"         # Fast, flexible tool for rewriting git history
 brew "git-lfs"                 # Git Large File Storage
 brew "libvips"                 # Image processing library (for Astro)
 cask "session-manager-plugin"  # AWS SSM sessions (aws ssm start-session)
@@ -31,22 +26,19 @@ cask "session-manager-plugin"  # AWS SSM sessions (aws ssm start-session)
 brew "bash-completion@2"       # Bash completion scripts
 brew "eza"                     # Modern ls replacement
 brew "fd"                      # Modern find replacement
-brew "fzf"                     # Command-line fuzzy finder
 brew "m-cli"                   # macOS command-line tools
 brew "mise"                    # Polyglot runtime version manager
-brew "mole"                    # Deep clean and optimize your Mac
+brew "mole"                    # Deep clean your Mac (the GitHub release mise uses lacks the mole command)
 brew "pam-reattach"            # Touch ID for sudo outside the GUI session (/etc/pam.d/sudo_local)
 brew "ripgrep"                 # Modern grep replacement
 brew "starship"                # Cross-shell prompt
 brew "stow"                    # Symlink farm manager
 
 # Editor Tools
-brew "luarocks"                # Lua package manager (for Neovim)
 brew "neovim"                  # Hyperextensible Vim-based text editor
 cask "vimr"                    # Neovim GUI for macOS
 
 # Miscellaneous CLI Tools
-brew "cloc"                    # Count lines of code
 brew "czkawka"                 # Find duplicates, empty folders, similar images
 brew "jpegoptim"               # Lossless JPEG optimizer
 brew "lastpass-cli"            # LastPass CLI (lpass)
