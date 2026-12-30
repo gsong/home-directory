@@ -107,6 +107,10 @@
 [credential "https://gist.github.com"]
 	helper = 
 	helper = !/opt/homebrew/bin/gh auth git-credential
+# Read here, after the helpers above, so a Mac can use another token for one
+# organization. Git ignores a missing file.
+[include]
+	path = ~/.gitconfig.credentials.local
 [alias]
 	statusline = "!git rev-parse --git-dir >/dev/null 2>&1 && printf \"%d • %s%s\\n\" \"$(git --no-optional-locks status -s | wc -l)\" \"$(git rev-parse --git-dir | grep -q 'worktrees' && echo '(wt)' || echo '')\" \"$(git branch --show-current)\" || true"
 [filter "lfs"]
