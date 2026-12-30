@@ -2,7 +2,7 @@
 
 Every commit and tag on silver, grey and sahaj is signed with SSH, so GitHub shows Verified on it. silver and grey each sign with the key they already use to push to GitHub: silver's `~/.ssh/id_github.pub` and grey's `~/.ssh/id_ed25519.pub`. The `gsong` account holds each of those keys twice, once as an authentication key and once as a signing key.
 
-Since 2026-12-30, sahaj signs with `~/.ssh/id_signing.pub`, which GitHub holds as a signing key only. An employer manages sahaj and has an admin account on it, so a key there must not log in to the whole `gsong` account. sahaj pushes with one deploy key per repo instead. A deploy key belongs to a repo, not to the account, so it can't give a commit the Verified badge. That is why sahaj needs a separate key to sign.
+Since 2026-12-30, sahaj signs with `~/.ssh/id_signing.pub`, which GitHub holds as a signing key only. An employer manages sahaj and has an admin account on it, so a key there must not log in to the whole `gsong` account. sahaj pushes with a deploy key for one repo, or a token for one organization. Neither can give a commit the Verified badge. That is why sahaj needs a separate key to sign.
 
 The goal is the Verified badge, not enforcement. GitHub's vigilant mode stays off, so older unsigned commits keep no badge. Every commit email on the three Macs, personal and work, is verified on the one `gsong` account. So one account verifies every identity.
 
@@ -16,6 +16,6 @@ The goal is the Verified badge, not enforcement. GitHub's vigilant mode stays of
 
 - `.gitconfig` sets `commit.gpgsign` and `tag.gpgsign` for every Mac, and each `~/.gitconfig.local` names its `user.signingkey`. A Mac with no key fails every commit, so a new Mac must get its key before its first commit.
 - sahaj's first key stays on GitHub as a signing key, and in `.config/git/allowed_signers`, so its older commits keep their badge.
-- On sahaj, a repo needs its own deploy key, an entry in `~/.ssh/config`, and a `url.insteadOf` rule in `~/.gitconfig.local`. Without all three, GitHub refuses the repo.
+- On sahaj, a private repo that no organization token covers needs its own deploy key, an entry in `~/.ssh/config`, and a `url.insteadOf` rule in `~/.gitconfig.local`. Without all three, GitHub refuses the repo.
 - A new Mac's key goes in three places: GitHub as a signing key, `user.signingkey` in its `~/.gitconfig.local`, and a line in `.config/git/allowed_signers`. That file uses `*` for the commit email, so this public repo names no identity.
 - `tag.gpgsign` turns `git tag NAME` into a signed annotated tag, which asks for a message. Scripts that create tags pass `-a` with `-m` or `-F`.
