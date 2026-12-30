@@ -14,7 +14,8 @@
 	# `.gitconfig` signs every commit and tag, so commits fail until this names
 	# a key. Use the key this Mac pushes to GitHub with, registered on GitHub a
 	# second time as a signing key, and add its public half to
-	# .config/git/allowed_signers.
+	# .config/git/allowed_signers. On a Mac an employer manages, use a
+	# signing-only key instead; see docs/adr/0001-sign-with-github-key.md.
 	signingkey = ~/.ssh/id_ed25519.pub
 
 # Per-directory identities.
