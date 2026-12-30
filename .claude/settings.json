@@ -33,9 +33,14 @@
     ],
     "deny": [
       "Read(~/.aws/credentials)",
+      "Read(~/.bashrc.d/00-ai.bash)",
+      "Read(~/.bashrc.d/00-secrets.bash)",
       "Read(~/.config/gcloud/access_tokens.db)",
       "Read(~/.config/gcloud/application_default_credentials.json)",
       "Read(~/.config/gcloud/credentials.db)",
+      "Read(~/.config/op/**)",
+      "Read(~/.netrc)",
+      "Read(~/.npmrc)",
       "Read(~/.ssh/id_*)",
       "Read(~/.terraform.d/credentials.tfrc.json)"
     ],

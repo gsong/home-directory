@@ -1,6 +1,6 @@
 # Each Mac signs commits with the SSH key it pushes with
 
-Every commit and tag on silver, grey and sahaj is signed with SSH, so GitHub shows Verified on it. Each Mac signs with the key it already uses to push to GitHub: silver's `~/.ssh/github.pub`, and grey's and sahaj's `~/.ssh/id_ed25519.pub`. The `gsong` account holds each key twice, once as an authentication key and once as a signing key.
+Every commit and tag on silver, grey and sahaj is signed with SSH, so GitHub shows Verified on it. Each Mac signs with the key it already uses to push to GitHub: silver's `~/.ssh/id_github.pub`, and grey's and sahaj's `~/.ssh/id_ed25519.pub`. The `gsong` account holds each key twice, once as an authentication key and once as a signing key.
 
 The goal is the Verified badge, not enforcement. GitHub's vigilant mode stays off, so older unsigned commits keep no badge. Every commit email on the three Macs, personal and work, is verified on the one `gsong` account. So one account verifies every identity.
 
