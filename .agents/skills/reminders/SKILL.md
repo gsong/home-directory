@@ -12,10 +12,16 @@ Name every reminder by the full `id` from `--json` output. The ID is the same on
 ## Add
 
 ```sh
-remindctl add "Call the plumber" --due "2027-01-04 09:00" --json
+remindctl add "Call the plumber" --due "2027-01-04 09:00" --alarm "2027-01-04 09:00" --json
 ```
 
-- Turn relative dates into `YYYY-MM-DD` or `YYYY-MM-DD HH:mm`, in local time. Give a time only when the user did: a timed reminder notifies at that time, and a date alone makes it all-day.
+- Give every reminder a date and a time, as `YYYY-MM-DD HH:mm` in local time, and pass the same value to `--due` and `--alarm`. The user relies on the notification, and an all-day reminder doesn't give them one that works. Make one all-day only when the user asks for that.
+- Use the user's time when they gave one. Otherwise pick a future time when they can act on the task:
+  - Calling or emailing a business: a weekday that isn't a holiday, mid-morning in the business's time zone, such as 10:00.
+  - An errand: while the place is open.
+  - A chore or personal task at home: early evening, such as 18:00.
+  - Something due at a set time: early enough to finish or get there.
+  - Anything else: 09:00.
 - Leave out `--list` to use the default list. When the user names a list, take its exact title from `remindctl list --json`.
 
 ## Find
@@ -37,7 +43,7 @@ remindctl edit <id> --due "2027-01-05 10:00" --alarm "2027-01-05 10:00" --json
 `--due` alone leaves the notification at its old time, so always pair it:
 
 - New date and time: `--due` and `--alarm` with the same value, or the user's own notification time.
-- New date with no time: `--due` with `--clear-alarm`.
+- New date with no time: keep the reminder's current time on the new date. If it is all-day, pick a time as in Add.
 - No due date: `--clear-due --clear-alarm`.
 
 `--notes` replaces the whole note. To add to a note, read it with `remindctl info <id> --json` first and send the full text.
@@ -57,7 +63,7 @@ Go ahead when the preview shows the one reminder the user described. Ask first w
 
 ## Report
 
-Read the JSON that comes back, and tell the user the title, list, and due time it shows.
+Read the JSON that comes back, and tell the user the title, list, and due time it shows. Check that `dueDateIsAllDay` is `false`. When you picked the time, say so.
 
 ## Limits
 
