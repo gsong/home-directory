@@ -28,8 +28,7 @@
       "WebFetch(domain:githubusercontent.com)",
       "WebFetch(domain:mise.jdx.dev)",
       "WebSearch",
-      "mcp__claude_ai_Linear",
-      "mcp__context7"
+      "mcp__claude_ai_Linear"
     ],
     "deny": [
       "Read(~/.aws/credentials)",
