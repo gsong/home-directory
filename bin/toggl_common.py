@@ -3,6 +3,7 @@ Shared utilities for Toggl API scripts.
 """
 
 import json
+import subprocess
 import sys
 from datetime import date, datetime, time
 from pathlib import Path
@@ -11,6 +12,8 @@ from zoneinfo import ZoneInfo
 
 import click
 import requests
+
+API_TOKEN_REFERENCE = "op://Private/Toggl API token/credential"
 
 
 def get_cache_dir() -> Path:
@@ -276,22 +279,37 @@ def parse_date_argument(date_str: str) -> date:
         sys.exit(1)
 
 
-def validate_api_token(token: Optional[str]) -> None:
+def resolve_api_token(token: Optional[str]) -> str:
     """
-    Validate that an API token is provided, exit if not.
+    Return the given API token, or read it from 1Password when none is given.
 
     Args:
-        token: API token to validate
+        token: API token from --token or TOGGL_API_TOKEN, if any
 
     Raises:
-        SystemExit: If token is not provided
+        SystemExit: If no token is given and 1Password can't supply one
     """
-    if not token:
+    if token:
+        return token
+
+    try:
+        result = subprocess.run(
+            ["op", "read", "--no-newline", API_TOKEN_REFERENCE],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+    except FileNotFoundError:
+        result = None
+
+    if result is None or result.returncode != 0 or not result.stdout:
         click.echo(
-            "Error: API token required. Set TOGGL_API_TOKEN environment variable or use --token",
+            f"Error: Could not read {API_TOKEN_REFERENCE} from 1Password. "
+            "Sign in to 1Password, or set TOGGL_API_TOKEN or use --token",
             err=True,
         )
         sys.exit(1)
+
+    return result.stdout
 
 
 def format_duration_str(seconds: int) -> str:

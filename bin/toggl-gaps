@@ -29,7 +29,7 @@ from toggl_common import (
     get_time_entries,
     parse_date_argument,
     parse_time,
-    validate_api_token,
+    resolve_api_token,
 )
 
 # Constants
@@ -79,7 +79,7 @@ def find_gaps(entries: List[Dict], local_tz) -> List[Dict]:
 @click.option(
     "--token",
     envvar="TOGGL_API_TOKEN",
-    help="Toggl API token (or set TOGGL_API_TOKEN env var)",
+    help="Toggl API token (default: TOGGL_API_TOKEN, then 1Password)",
 )
 def main(date_arg: Optional[str], token: Optional[str]):
     """
@@ -87,7 +87,7 @@ def main(date_arg: Optional[str], token: Optional[str]):
 
     DATE_ARG: Date to check in YYYY-MM-DD format (defaults to today)
     """
-    validate_api_token(token)
+    token = resolve_api_token(token)
 
     # Parse date argument
     if date_arg:
