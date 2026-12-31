@@ -51,7 +51,6 @@ zizmor = "latest"
 # downloads. ccmcp is my own package (192/week on 2026-12-04).
 "npm:@gsong/ccmcp" = { version = "latest", allow_low_downloads = true }
 "npm:@mermaid-js/mermaid-cli" = "latest"
-"npm:@netlify/mcp" = "latest"
 "npm:ccstatusline" = "latest"
 "npm:ccusage" = "latest"
 # allow_low_downloads: tldr-pages' official Node client, 816 weekly downloads
