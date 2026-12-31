@@ -47,6 +47,11 @@
     "defaultMode": "auto"
   },
   "model": "opus",
+  "deniedMcpServers": [
+    {
+      "serverName": "claude.ai Meetings"
+    }
+  ],
   "hooks": {
     "PreToolUse": [
       {
