@@ -9,6 +9,7 @@ uv_venv_auto = "create|source"
 
 [env]
 CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR = "true"
+GCX_TELEMETRY = "disabled"
 # Restore aube's default 7-day trust-evidence grace, which
 # mise disables. Matches minimum_release_age = "7d" above:
 # a release that survived a week in the wild is acceptable.
@@ -74,6 +75,8 @@ biome = "latest"
 "github:gsong/claude-profile-manager" = "latest"
 # Apple Reminders CLI, for the reminders skill
 "github:openclaw/remindctl" = "latest"
+# Grafana's CLI, in place of its MCP server
+"aqua:grafana/gcx" = "latest"
 glow = "latest"
 fzf = "latest"
 "pipx:git-filter-repo" = "latest"
