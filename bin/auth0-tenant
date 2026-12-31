@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Runs one Auth0 CLI command against the named Costmine tenant:
+#
+#   auth0-tenant stage apps list
+#   auth0-tenant glacierrig api get tenants/settings
+#
+# It signs in as the tenant's machine app, with credentials read from
+# 1Password for this command only. The CLI saves nothing in this mode, so there
+# is no current tenant for a later command to reach by mistake.
+set -euo pipefail
+
+die() {
+	echo "auth0-tenant: $*" >&2
+	exit 1
+}
+
+tenant=${1:-}
+case $tenant in
+glacierrig) domain=glacierrig.us.auth0.com ;;
+stage) domain=costmine-stage.us.auth0.com ;;
+*) die "unknown tenant '$tenant'. Usage: auth0-tenant glacierrig|stage COMMAND..." ;;
+esac
+shift
+
+# One `op` call for both values, since 1Password limits requests per day.
+item=op://Costmine/Auth0/mcp/$tenant
+credentials=$(printf '{{ %s }}\n' "${item}_client_id" "${item}_client_secret" | op inject) ||
+	die "could not read ${item}_client_id and ${item}_client_secret from 1Password"
+{
+	read -r client_id || true
+	read -r client_secret || true
+} <<<"$credentials"
+[[ -n $client_id ]] || die "${item}_client_id is empty"
+[[ -n $client_secret ]] || die "${item}_client_secret is empty"
+
+# The CLI prefers a ready-made token over the app's credentials, and that token
+# could belong to another tenant.
+unset AUTH0_API_TOKEN
+
+AUTH0_CLI_AUTH_MODE=env \
+	AUTH0_CLI_ANALYTICS=false \
+	AUTH0_DOMAIN=$domain \
+	AUTH0_CLIENT_ID=$client_id \
+	AUTH0_CLIENT_SECRET=$client_secret \
+	exec auth0 "$@"

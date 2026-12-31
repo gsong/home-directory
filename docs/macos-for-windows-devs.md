@@ -667,10 +667,8 @@ What is in there:
   Preferences about tooling, commit style, and how to communicate.
 - **`hooks/`** — shell scripts the agent runs at fixed points. One guards risky
   bash commands. Others gate a writing workflow.
-- **`mcp-configs/`** — connections to external services. Every one reads its
-  credentials from an environment variable. **No secrets are committed.** The
-  files do name internal endpoints, so they are examples of shape, not things
-  you can use.
+- **`mcp-configs/`** — connections to other tools and services. **No secrets are
+  committed.**
 - **`output-styles/`** — how the agent writes prose.
 - **`skills/`** — packaged instructions for specific recurring tasks.
 - **`settings.json`** — permissions, environment, and hook wiring.
