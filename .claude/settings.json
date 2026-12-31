@@ -47,10 +47,6 @@
     "defaultMode": "auto"
   },
   "model": "opus",
-  "skillOverrides": {
-    "vercel-react-best-practices": "off",
-    "web-design-guidelines": "off"
-  },
   "hooks": {
     "PreToolUse": [
       {
