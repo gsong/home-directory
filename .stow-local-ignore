@@ -30,6 +30,7 @@ _darcs
 ^.aider.input.history
 ^.aider.tags.cache.*
 ^.ruff_cache
+__pycache__   # Python rewrites these as plain files, which conflict with links
 
 \.DS_Store
 
