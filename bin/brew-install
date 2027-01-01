@@ -15,17 +15,44 @@ refresh_ollama_models() {
 	done
 }
 
-# Opens BetterDisplay in the background. Does nothing if it is still running.
+# Opens BetterDisplay in the background, and fails the script if it is not
+# running afterwards. `open` does nothing while the old copy is still
+# quitting, which can take 10 seconds, so a replaced app gets up to a minute
+# to quit first.
 reopen_betterdisplay() {
-	open -g -a BetterDisplay || echo "brew-install: could not reopen BetterDisplay" >&2
+	local tries=0
+	if [[ $(betterdisplay_changed_at) != "$betterdisplay_before" ]]; then
+		while grep -qx "$betterdisplay_pid" < <(pgrep -x BetterDisplay); do
+			((++tries < 60)) || {
+				echo "brew-install: BetterDisplay did not quit, so its new version is not running" >&2
+				exit 1
+			}
+			sleep 1
+		done
+	fi
+	tries=0
+	open -g -a BetterDisplay || true
+	until pgrep -x BetterDisplay >/dev/null; do
+		((++tries < 15)) || {
+			echo "brew-install: could not reopen BetterDisplay" >&2
+			exit 1
+		}
+		sleep 1
+	done
+}
+
+# Prints when the app's folder last changed, which an upgrade updates.
+# BETTERDISPLAY_APP is for tests.
+betterdisplay_changed_at() {
+	/usr/bin/stat -f %Fc "${BETTERDISPLAY_APP:-/Applications/BetterDisplay.app}" 2>/dev/null || true
 }
 
 # A cask upgrade quits BetterDisplay. Homebrew reopens an app only when its
 # own quit request worked. On the remote Macs that request fails, so
 # BetterDisplay stayed closed and Screen Sharing lost its virtual screen.
-# Reopening on exit also covers a failed upgrade, and gives an app that is
-# slow to quit time to finish.
-if pgrep -x BetterDisplay >/dev/null; then
+# Reopening on exit also covers a failed upgrade.
+if betterdisplay_pid=$(pgrep -ox BetterDisplay); then
+	betterdisplay_before=$(betterdisplay_changed_at)
 	trap reopen_betterdisplay EXIT
 fi
 

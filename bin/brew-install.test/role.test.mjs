@@ -1,12 +1,13 @@
 // Runs bin/brew-install with stand-ins for brew, sudo, qlmanage, ollama, pgrep
 // and open first on the PATH. Each stand-in appends its command line to a log, so a
 // test can see which steps ran. HOME is a throwaway directory holding the
-// role file and any pulled Ollama models.
+// role file, any pulled Ollama models, and a stand-in BetterDisplay.app.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -45,14 +46,24 @@ function stub(dir, name, log, body = "") {
 // ollama: whether the formula is installed (`brew list` fails when it is
 // not), and the models pulled into ~/.ollama. betterDisplay: whether
 // BetterDisplay is running when the script starts. failUpgrade: whether the
-// cask upgrade fails, which must fail the script too.
-function commandsRun(
+// cask upgrade fails, which must fail the script too. slowQuit: how many more
+// times pgrep finds the old BetterDisplay after the upgrade replaces the app.
+// neverOpens: whether `open` reports success without starting the app.
+function commandsRun(...args) {
+  const { status, stderr, commands } = run(...args);
+  assert.equal(status, args[1]?.failUpgrade ? 1 : 0, stderr);
+  return commands;
+}
+
+function run(
   role,
   {
     ollama = false,
     models = [],
     betterDisplay = false,
     failUpgrade = false,
+    slowQuit = 0,
+    neverOpens = false,
   } = {},
 ) {
   home = mkdtempSync(join(tmpdir(), "brew-install-"));
@@ -78,7 +89,16 @@ function commandsRun(
   mkdirSync(stubs);
   const log = join(home, "log");
   writeFileSync(log, "");
-  for (const name of ["sudo", "qlmanage", "curl"]) stub(stubs, name, log);
+  for (const name of ["sudo", "qlmanage", "curl", "sleep"]) {
+    stub(stubs, name, log);
+  }
+  // `running` holds BetterDisplay's process ID while it runs. `quitting` holds
+  // how many more pgrep calls find it before it is gone.
+  const app = join(home, "BetterDisplay.app");
+  mkdirSync(app);
+  const running = join(home, "running");
+  const quitting = join(home, "quitting");
+  if (betterDisplay) writeFileSync(running, "100\n");
   stub(
     stubs,
     "brew",
@@ -87,10 +107,29 @@ function commandsRun(
       ollama ? "" : "[[ $1 == list ]] && exit 1\n",
       "[[ $1 == outdated ]] && echo betterdisplay\n",
       failUpgrade ? '[[ "$1 $2" == "upgrade --cask" ]] && exit 1\n' : "",
+      // A new modification time stands in for the replaced app.
+      `if [[ "$1 $2" == "upgrade --cask" ]]; then touch -t 203001010000 "${app}"; echo ${slowQuit} > "${quitting}"; fi\n`,
     ].join(""),
   );
-  stub(stubs, "pgrep", log, betterDisplay ? "" : "exit 1\n");
-  stub(stubs, "open", log);
+  stub(
+    stubs,
+    "pgrep",
+    log,
+    `if [[ -f "${quitting}" ]]; then
+  left=$(<"${quitting}")
+  if ((left == 0)); then rm -f "${running}" "${quitting}"; else echo $((left - 1)) > "${quitting}"; fi
+fi
+[[ -f "${running}" ]] || exit 1
+cat "${running}"
+`,
+  );
+  // Like the real one, `open` does nothing while the app is still running.
+  stub(
+    stubs,
+    "open",
+    log,
+    neverOpens ? "" : `[[ -f "${running}" ]] || echo 200 > "${running}"\n`,
+  );
   const listing = [
     "NAME ID SIZE MODIFIED",
     ...models.map((m) => `${m} abc 1GB now`),
@@ -107,11 +146,19 @@ function commandsRun(
   stub(localBin, "gwscli", log);
 
   const result = spawnSync(BASH, [SCRIPT], {
-    env: { HOME: home, PATH: `${stubs}:/usr/bin:/bin` },
+    env: {
+      HOME: home,
+      PATH: `${stubs}:/usr/bin:/bin`,
+      BETTERDISPLAY_APP: app,
+    },
     encoding: "utf8",
   });
-  assert.equal(result.status, failUpgrade ? 1 : 0, result.stderr);
-  return readFileSync(log, "utf8").trim().split("\n");
+  return {
+    status: result.status,
+    stderr: result.stderr,
+    commands: readFileSync(log, "utf8").trim().split("\n"),
+    running: existsSync(running) ? readFileSync(running, "utf8").trim() : null,
+  };
 }
 
 test("a workstation upgrades casks and resets Quick Look", () => {
@@ -182,6 +229,32 @@ test("BetterDisplay reopens even when the upgrade fails", () => {
     failUpgrade: true,
   });
   assert.ok(commands.includes("open -g -a BetterDisplay"));
+});
+
+test("BetterDisplay reopens after an old copy that is slow to quit", () => {
+  const result = run("remote\n", { betterDisplay: true, slowQuit: 5 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.running, "200");
+});
+
+test("the script fails when the old BetterDisplay never quits", () => {
+  const result = run("remote\n", { betterDisplay: true, slowQuit: 1000 });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /brew-install: BetterDisplay did not quit/);
+});
+
+test("the script fails when BetterDisplay does not reopen", () => {
+  const result = run("remote\n", { betterDisplay: true, neverOpens: true });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /brew-install: could not reopen BetterDisplay/);
+});
+
+test("an app that was not replaced is not waited for", () => {
+  const commands = commandsRun("remote\n", {
+    betterDisplay: true,
+    failUpgrade: true,
+  });
+  assert.ok(!commands.some((c) => c.startsWith("sleep")));
 });
 
 test("BetterDisplay stays closed when it was not running", () => {
