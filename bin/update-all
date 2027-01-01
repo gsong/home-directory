@@ -26,9 +26,8 @@
 #           (old Claude binaries and plugin versions).
 #
 # Ends with "update-all: ok" or "update-all: failed: STEP, ...", and exits 1
-# when a step failed. The skills step, and the gwscli skill refresh in
-# brew-install, write into ~/.home-directory; a last line names the files
-# changed there, to commit before the next fleet-sync.
+# when a step failed. The skills step writes into ~/.home-directory; a last
+# line names the files changed there, to commit before the next fleet-sync.
 
 set -uo pipefail
 

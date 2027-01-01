@@ -63,7 +63,5 @@ if brew list --formula ollama >/dev/null 2>&1; then
 fi
 # gwscli, Google's Workspace CLI, has no Homebrew or mise package. Its URL
 # carries no version, so rerunning Google's script installs or updates it in
-# ~/.local/bin. The skill refresh writes through stow's symlink into
-# .agents/skills/gwscli, so git shows any upstream change to the skill.
+# ~/.local/bin.
 curl -fsSL https://dl.google.com/workspace-cli/install.sh | bash
-"${HOME}/.local/bin/gwscli" skills install --dir "${HOME}/.agents/skills" --overwrite

@@ -129,7 +129,7 @@ test("a remote machine installs its Brewfile but skips the desktop steps", () =>
   assert.ok(!commands.some((c) => c.startsWith("qlmanage")));
 });
 
-test("every machine installs gwscli and refreshes its skill", () => {
+test("every machine installs gwscli without its skill", () => {
   for (const role of [undefined, "remote\n"]) {
     const commands = commandsRun(role);
     assert.ok(
@@ -137,11 +137,7 @@ test("every machine installs gwscli and refreshes its skill", () => {
         "curl -fsSL https://dl.google.com/workspace-cli/install.sh",
       ),
     );
-    assert.ok(
-      commands.includes(
-        `gwscli skills install --dir ${join(home, ".agents", "skills")} --overwrite`,
-      ),
-    );
+    assert.ok(!commands.some((c) => c.startsWith("gwscli skills")));
     rmSync(home, { recursive: true, force: true });
   }
 });
