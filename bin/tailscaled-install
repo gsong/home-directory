@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Runs Homebrew's tailscaled, Tailscale's background program, from a copy
+# that only root can change.
+#
+#   tailscaled-install
+#
+# tailscaled runs as root, and starts before anyone signs in, so SSH works
+# after a restart. `brew services` would start it from Homebrew's folder,
+# where any program running as the user could replace it and become root.
+# So this script copies it to /usr/local/bin and starts the copy from its own
+# launchd plist, in place of Homebrew's service. Tailscale keeps its sign-in
+# in /Library/Tailscale either way.
+#
+# Run it after each brew upgrade, as update-all does. It asks for the sudo
+# password only when the program or the plist changed, and Tailscale then
+# drops for a few seconds. It does nothing on a Mac without the tailscale
+# formula, such as one that uses Tailscale's Mac app.
+#
+# For tests: TAILSCALED_INSTALL_ROOT goes in front of every system path,
+# TAILSCALED_INSTALL_PATH is the PATH the root steps use, and
+# TAILSCALED_INSTALL_WAIT is how many seconds Tailscale gets to reconnect.
+
+set -euo pipefail
+
+LABEL=com.tailscale.tailscaled
+BREW_LABEL=sh.brew.tailscale
+ROOT=${TAILSCALED_INSTALL_ROOT:-}
+DEST=$ROOT/usr/local/bin/tailscaled
+PLIST=$ROOT/Library/LaunchDaemons/$LABEL.plist
+BREW_PLIST=$ROOT/Library/LaunchDaemons/$BREW_LABEL.plist
+# Leaves out Homebrew's folder, so root runs only Apple's tools.
+ROOT_PATH=${TAILSCALED_INSTALL_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
+WAIT=${TAILSCALED_INSTALL_WAIT:-60}
+
+main() {
+	local source
+	source=$(brew --prefix)/opt/tailscale/bin/tailscaled
+	[[ -e $source ]] || return 0
+	if is_current "$source"; then
+		echo "tailscaled-install: already current"
+		return
+	fi
+	sudo /bin/bash -c "$(root_steps)" tailscaled-install \
+		"$ROOT_PATH" "$source" "$DEST" "$PLIST" "$(plist)" "$LABEL" "$BREW_LABEL" "$BREW_PLIST"
+	wait_for_tailscale
+	echo "tailscaled-install: running $DEST"
+}
+
+is_current() {
+	cmp -s "$1" "$DEST" && [[ ! -e $BREW_PLIST ]] &&
+		[[ $(cat "$PLIST" 2>/dev/null) == "$(plist)" ]] &&
+		launchctl print "system/$LABEL" >/dev/null 2>&1
+}
+
+# The log is outside Homebrew's folder too: root opens it, so a link put in
+# its place could make root write to another file.
+plist() {
+	cat <<-XML
+		<?xml version="1.0" encoding="UTF-8"?>
+		<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+		<plist version="1.0">
+		<dict>
+			<key>Label</key>
+			<string>$LABEL</string>
+			<key>ProgramArguments</key>
+			<array>
+				<string>$DEST</string>
+			</array>
+			<key>RunAtLoad</key>
+			<true/>
+			<key>KeepAlive</key>
+			<true/>
+			<key>StandardOutPath</key>
+			<string>/var/log/tailscaled.log</string>
+			<key>StandardErrorPath</key>
+			<string>/var/log/tailscaled.log</string>
+		</dict>
+		</plist>
+	XML
+}
+
+# Prints the steps that run as root. They ignore a hangup, so a session that
+# reached this Mac over Tailscale can't stop them halfway. The old service
+# stops only after the new program has run once.
+root_steps() {
+	cat <<-'ROOT'
+		set -euo pipefail
+		trap '' HUP
+		PATH=$1 source=$2 dest=$3 plist=$4 plist_text=$5 label=$6 brew_label=$7 brew_plist=$8
+
+		stop() {
+			launchctl print "system/$1" >/dev/null 2>&1 || return 0
+			launchctl bootout "system/$1" || true
+			for _ in {1..30}; do
+				launchctl print "system/$1" >/dev/null 2>&1 || return 0
+				sleep 1
+			done
+			echo "tailscaled-install: $1 did not stop" >&2
+			return 1
+		}
+
+		mkdir -p "$(dirname "$dest")"
+		rm -f "$dest.new"
+		cp "$source" "$dest.new"
+		chown root:wheel "$dest.new"
+		chmod 755 "$dest.new"
+		"$dest.new" --version >/dev/null || {
+			rm -f "$dest.new"
+			echo "tailscaled-install: the new tailscaled does not run" >&2
+			exit 1
+		}
+		mv -f "$dest.new" "$dest"
+		printf '%s\n' "$plist_text" >"$plist.new"
+		chown root:wheel "$plist.new"
+		chmod 644 "$plist.new"
+		mv -f "$plist.new" "$plist"
+		stop "$brew_label"
+		rm -f "$brew_plist"
+		stop "$label"
+		launchctl bootstrap system "$plist"
+	ROOT
+}
+
+wait_for_tailscale() {
+	local tries=0
+	until tailscale status >/dev/null 2>&1; do
+		((++tries < WAIT)) || {
+			echo "tailscaled-install: Tailscale did not reconnect within ${WAIT}s; see /var/log/tailscaled.log" >&2
+			return 1
+		}
+		sleep 1
+	done
+}
+
+main "$@"

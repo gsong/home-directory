@@ -8,7 +8,7 @@ set -uo pipefail
 
 BIN=$(cd "$(dirname "$0")/.." && pwd)
 FAILS=0
-TOOLS=(brew-install brew mise uv-install npx gh npm pnpm nvim claude update-plugins cc-prune)
+TOOLS=(brew-install brew tailscaled-install mise uv-install npx gh npm pnpm nvim claude update-plugins cc-prune)
 
 main() {
 	test_every_step_runs_in_order
@@ -38,7 +38,7 @@ test_every_step_runs_in_order() {
 	expect_out '^update-all: ok$'
 	local calls
 	calls=$(cut -d' ' -f1 "$T/log" | uniq | paste -sd' ' -)
-	[[ $calls == 'brew-install brew mise uv-install mise npx gh npm pnpm nvim claude update-plugins cc-prune' ]] ||
+	[[ $calls == 'brew-install brew tailscaled-install mise uv-install mise npx gh npm pnpm nvim claude update-plugins cc-prune' ]] ||
 		fail "calls ran as: $calls"
 }
 

@@ -5,10 +5,13 @@
 #
 # With no STEP, runs every step below in order. Each step runs even when an
 # earlier one failed. brew asks for the sudo password only when a cask needs
-# it.
+# it, and tailscale only when brew installed a new version.
 #
 #   brew    brew-install, then brew autoremove (dependencies nothing needs)
 #           and brew cleanup --prune=all -s (old versions, every download).
+#   tailscale
+#           tailscaled-install: gives root its own copy of the tailscaled that
+#           brew installed, on a Mac that has the formula.
 #   mise    mise up, then mise prune (tool versions nothing selects) and
 #           mise cache prune.
 #   uv      uv tool upgrade --all, then uv cache prune, skipped while a
@@ -31,7 +34,7 @@
 
 set -uo pipefail
 
-STEPS=(brew mise uv skills gh npm pnpm nvim claude)
+STEPS=(brew tailscale mise uv skills gh npm pnpm nvim claude)
 
 main() {
 	local steps=("$@") step failed=()
@@ -59,6 +62,10 @@ usage() {
 
 step_brew() {
 	brew-install && brew autoremove && brew cleanup --prune=all -s
+}
+
+step_tailscale() {
+	tailscaled-install
 }
 
 step_mise() {

@@ -33,7 +33,7 @@ brew "stow"                    # Symlink farm manager
 brew "neovim"                  # Hyperextensible Vim-based text editor
 
 # Networking
-brew "tailscale"               # tailscaled as a LaunchDaemon, so SSH works before login
+brew "tailscale"               # SSH works before login; tailscaled-install runs its tailscaled from a root-owned copy
 
 # Documents
 brew "ffmpeg"                  # agent-browser records browser screencasts with it
