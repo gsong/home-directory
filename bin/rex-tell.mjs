@@ -44,6 +44,15 @@ export function parseArgs(argv) {
   return out;
 }
 
+// The flags that pick the pane. Rex looks for a block only in one session, by
+// default the caller's own. A full block ID also names the session that holds
+// it, so this reaches panes in every session. A label stays in the caller's.
+export function targetFlags(block) {
+  return block.startsWith("block:")
+    ? ["-s", block, "-b", block]
+    : ["-b", block];
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args) {
@@ -54,8 +63,8 @@ function main() {
     execFileSync("rex", [...(args.host ? ["-S", args.host] : []), ...cmd], {
       encoding: "utf8",
     });
-  const capture = (...flags) =>
-    rex("capture", "-b", args.block, "--trim", ...flags);
+  const target = targetFlags(args.block);
+  const capture = (...flags) => rex("capture", ...target, "--trim", ...flags);
 
   const state = paneState(capture("--format=vt"));
   if (state !== "idle") {
@@ -65,8 +74,8 @@ function main() {
     );
     process.exit(1);
   }
-  rex("send", "-b", args.block, args.message);
-  rex("send-key", "-b", args.block, "enter");
+  rex("send", ...target, args.message);
+  rex("send-key", ...target, "enter");
   execFileSync("sleep", ["3"]);
   console.log(capture().trimEnd().split("\n").slice(-12).join("\n"));
 }

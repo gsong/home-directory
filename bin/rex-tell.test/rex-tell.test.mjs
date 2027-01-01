@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { paneState, parseArgs } from "../rex-tell.mjs";
+import { paneState, parseArgs, targetFlags } from "../rex-tell.mjs";
 
 const RULE = "─".repeat(60);
 
@@ -116,4 +116,13 @@ test("arguments need a block and a one-line message", () => {
   );
   assert.equal(parseArgs(["hello"]), undefined);
   assert.equal(parseArgs(["-b", "4c89c3", "line one\nline two"]), undefined);
+});
+
+test("a full block ID reaches a pane in any session", () => {
+  const id = "block:01a2d01f-45c4-76ab-bf9b-5d8de6974854";
+  assert.deepEqual(targetFlags(id), ["-s", id, "-b", id]);
+});
+
+test("a short ID or label stays in the caller's session", () => {
+  assert.deepEqual(targetFlags("4c89c3"), ["-b", "4c89c3"]);
 });
